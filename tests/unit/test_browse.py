@@ -13,20 +13,20 @@ def scored(db, tree, specs, name="c"):
 
 
 def names(rows):
+    """The paths, in the order given; the tests that do not sort by path compare sorted(...), because the order a scan
+    finds files in (so their ids) depends on the file system."""
     return [r.path for r in rows]
 
 
 def test_lists_files_with_score_and_filters_by_score_and_text(db, tree):
     scored(db, tree, [("a", 90), ("b", 5), ("c", 50)])
     rows, nxt = browse.list_files(db, browse.Filters())
-    assert names(rows) == ["a_90.png", "b_05.png", "c_50.png"] and nxt is None
-    assert (
-        [r.sensitive for r in rows] == [0.9, 0.05, 0.5]
-        and rows[0].kind == "image"
-        and rows[0].sha256
-        and len(rows[0].sha256) == 64
-    )
-    assert names(browse.list_files(db, browse.Filters(min_sensitive=0.5))[0]) == ["a_90.png", "c_50.png"]
+    # the order a scan finds files in (so their ids) depends on the file system: compare sets, or sort
+    assert sorted(names(rows)) == ["a_90.png", "b_05.png", "c_50.png"] and nxt is None
+    by = {r.path: r for r in rows}
+    assert [by[n].sensitive for n in ("a_90.png", "b_05.png", "c_50.png")] == [0.9, 0.05, 0.5]
+    assert by["a_90.png"].kind == "image" and len(by["a_90.png"].sha256 or "") == 64
+    assert sorted(names(browse.list_files(db, browse.Filters(min_sensitive=0.5))[0])) == ["a_90.png", "c_50.png"]
     assert names(browse.list_files(db, browse.Filters(max_sensitive=0.1))[0]) == ["b_05.png"]
     assert names(browse.list_files(db, browse.Filters(q="B_0"))[0]) == ["b_05.png"]
     assert names(browse.list_files(db, browse.Filters(q="%"))[0]) == []  # a wildcard is taken literally
