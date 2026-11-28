@@ -1,8 +1,8 @@
 """sensitive scores
 
-Revision ID: 258c616ad7c6
+Revision ID: 709294a82d2e
 Revises: 83083cb708ae
-Create Date: 2026-11-28 18:44:24.882953
+Create Date: 2026-11-28 18:48:09.803133
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '258c616ad7c6'
+revision: str = '709294a82d2e'
 down_revision: Union[str, Sequence[str], None] = '83083cb708ae'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -26,6 +26,7 @@ def upgrade() -> None:
     sa.Column('model', sa.String(), nullable=False),
     sa.Column('state', sa.String(), server_default='ok', nullable=False),
     sa.Column('score', sa.Float(), nullable=True),
+    sa.Column('frames', sa.Integer(), nullable=True),
     sa.PrimaryKeyConstraint('file_id', 'model', name=op.f('pk_sensitive_scores'))
     )
     # ### end Alembic commands ###

@@ -62,3 +62,30 @@ def test_only_images_on_disk_and_the_summary(db, tree, capsys):
     assert (
         "sensitive scores: 3 image files (0 unreadable), 2 at 0.5 or more, 1 at 0.9 or more" in capsys.readouterr().out
     )
+
+
+def test_a_video_scores_as_its_highest_frame(db, tree, monkeypatch, capsys):
+    catalogue(db, tree, {"clip.mp4": lambda p: p.write_bytes(b"v"), "bad.mkv": lambda p: p.write_bytes(b"w")})
+    monkeypatch.setattr(sensitive.shutil, "which", lambda n: "/usr/bin/" + n)
+
+    def frames(path, out_dir, fractions=sensitive.FRAMES):
+        if path.endswith("bad.mkv"):
+            return []
+        return [f"{out_dir}/f{i}_{s:02d}.png" for i, s in enumerate((10, 80, 30))]
+
+    monkeypatch.setattr(sensitive, "video_frames", frames)
+    assert sensitive.score_pending(db, 30, scorer=fake_scorer([])) == 1
+    ok = db.execute(
+        "SELECT s.score,s.frames FROM sensitive_scores s JOIN files f ON f.id=s.file_id WHERE f.path='clip.mp4'"
+    ).fetchone()
+    assert ok == (0.8, 3)
+    assert db.execute(
+        "SELECT s.state FROM sensitive_scores s JOIN files f ON f.id=s.file_id WHERE f.path='bad.mkv'"
+    ).fetchone() == ("error",)
+
+
+def test_videos_are_left_alone_without_ffmpeg(db, tree, monkeypatch):
+    catalogue(db, tree, {"clip.mp4": lambda p: p.write_bytes(b"v")})
+    monkeypatch.setattr(sensitive.shutil, "which", lambda n: None)
+    assert sensitive.score_pending(db, 30, scorer=fake_scorer([])) == 0
+    assert db.execute("SELECT COUNT(*) FROM sensitive_scores").fetchone()[0] == 0
