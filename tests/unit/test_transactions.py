@@ -46,7 +46,11 @@ def test_images_are_decoded_outside_a_transaction(db, tree, monkeypatch):
     core.hash_pending(db, 30)  # SHA-256 first, so copy.png is a same-batch twin of a.png
     real = visual._work
     n = []
-    monkeypatch.setattr(visual, "_work", lambda fp: ("error",) if not n.append(fp) and len(n) == 1 else real(fp))
+    # the first of the identical pair to be decoded fails (scan order differs by file system), so its twin is decoded too
+    twins = ("a.png", "copy.png")
+    monkeypatch.setattr(
+        visual, "_work", lambda fp: ("error",) if str(fp).endswith(twins) and not n and not n.append(fp) else real(fp)
+    )
     seen = watch(monkeypatch, db, visual, "_work")
     visual.hash_pending(db, 30, workers=1)
     assert len(seen) == 3 and not any(seen)  # two decodes, and the twin of the file that failed decoded on its own
