@@ -115,8 +115,12 @@ def cached(cache_dir: str, file_id: int, path: str, size_name: str, blur: bool) 
         pass
     data = render(path, size, blur)
     os.makedirs(os.path.dirname(f), exist_ok=True)
-    tmp = f"{f}.{os.getpid()}.tmp"
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-    os.replace(tmp, f)  # atomic: two requests for the same thumbnail never see a half-written file
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(f), suffix=".tmp")  # unique per call: requests run in threads
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, f)  # atomic: two requests for the same thumbnail never see a half-written file
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
     return data

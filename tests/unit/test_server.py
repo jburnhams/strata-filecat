@@ -97,3 +97,33 @@ def test_a_video_thumbnail_comes_from_a_frame(tmp_path, monkeypatch):
     pic(tmp_path / "f.jpg", 4, (320, 240))
     monkeypatch.setattr(thumbs, "_video_frame", lambda p: (tmp_path / "f.jpg").read_bytes())
     assert Image.open(io.BytesIO(thumbs.render("clip.mp4", 100, False))).size == (100, 75)
+
+
+def test_an_old_version_of_a_path_gives_nothing(client, db):
+    fid = ids(client)["a_90.png"]["id"]
+    db.execute("UPDATE files SET current=0 WHERE id=?", (fid,))
+    db.commit()
+    assert (
+        client.get(f"/api/files/{fid}/thumb").status_code == 404 and client.get(f"/api/files/{fid}").status_code == 404
+    )
+
+
+def test_thumbnails_are_revalidated_and_the_etag_names_the_variant(client):
+    a = ids(client)["a_90.png"]["id"]
+    first = client.get(f"/api/files/{a}/thumb")
+    assert first.headers["cache-control"] == "private, no-cache"
+    again = client.get(f"/api/files/{a}/thumb", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+    shown = client.get(f"/api/files/{a}/thumb", params={"reveal": "true"})
+    assert shown.headers["etag"] != first.headers["etag"]  # a revealed one is never answered from the blurred copy
+
+
+def test_concurrent_requests_for_one_thumbnail_do_not_collide(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    pic(tmp_path / "x.png", 3, (800, 600))
+    with ThreadPoolExecutor(8) as ex:
+        got = list(
+            ex.map(lambda _: thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False), range(16))
+        )
+    assert len({bytes(g) for g in got}) == 1

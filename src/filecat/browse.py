@@ -158,7 +158,8 @@ def count_files(c: Conn, fl: Filters) -> int:
 
 
 def get_file(c: Conn, file_id: int, model: str = sensitive.DEFAULT_MODEL) -> Row | None:
-    r = c.execute(f"SELECT {COLS} {FROM} WHERE f.id=?", (model, file_id)).fetchone()
+    # only the current, readable version: an old row's id must never render the file that replaced it
+    r = c.execute(f"SELECT {COLS} {FROM} WHERE f.id=? AND f.current=1 AND f.state='ok'", (model, file_id)).fetchone()
     c.commit()
     return _row(r) if r else None
 

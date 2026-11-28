@@ -18,7 +18,7 @@ import os
 from collections.abc import Iterator, Sequence
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from pydantic import BaseModel
 from strata_python import web
 from strata_python.contracts import ApiModel, Page
@@ -151,7 +151,13 @@ def create_app() -> FastAPI:
         return FileDetail(file=item(r, t), copies=[item(x, t) for x in same])
 
     @app.get("/api/files/{file_id}/thumb", response_class=Response)
-    def get_thumb(file_id: int, db: Db, size: Literal["small", "large"] = "small", reveal: bool = False) -> Response:
+    def get_thumb(
+        file_id: int,
+        db: Db,
+        size: Literal["small", "large"] = "small",
+        reveal: bool = False,
+        if_none_match: Annotated[str | None, Header()] = None,
+    ) -> Response:
         r = browse.get_file(db, file_id, SETTINGS.get("sensitive_model"))
         if r is None:
             raise KeyError(f"no file {file_id}")
@@ -159,12 +165,18 @@ def create_app() -> FastAPI:
         if full is None:
             raise HTTPException(404, "the file is not on this machine")
         blur = r.sensitive is not None and r.sensitive >= threshold() and not reveal
+        # The score, the threshold and the model can change while the row stays the same, so a browser must ask again
+        # each time (no-cache); the ETag names the variant actually served, so an unchanged one is a cheap 304 and a
+        # file that has since become sensitive is never shown from the browser's copy.
+        etag = f'"{r.id}-{size}-{"b" if blur else "r"}"'
+        headers = {"Cache-Control": "private, no-cache", "ETag": etag}
+        if if_none_match == etag:
+            return Response(status_code=304, headers=headers)
         try:
             data = thumbs.cached(SETTINGS.get("thumb_cache"), r.id, full, size, blur)
         except thumbs.NoThumbnail as e:
             raise HTTPException(404, str(e)) from e
-        # a changed file is a new row (new id), so a thumbnail never goes stale: cache it in the browser too
-        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        return Response(data, media_type="image/jpeg", headers=headers)
 
     web.add_web(app, STATIC, LANDING)  # last: its catch-all serves the web app at every other path
     return app

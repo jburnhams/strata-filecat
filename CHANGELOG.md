@@ -11,6 +11,7 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 - `thumbs.py`: **new**. Thumbnails of pictures (Pillow, HEIC with pillow-heif) and videos (one ffmpeg frame), cached on disk by file row, size and variant. Sensitive pictures are blurred on the server (shrunk to 12 px and back up) unless `reveal=true`.
 - `appsettings.py`: **new**. `sensitive_threshold`, `thumb_cache`, `sensitive_model` (strata-python settings: `~/.filecat/settings.json`, `FILECAT_<KEY>`).
 - `cli.py`: `filecat serve [--host] [--port 8372]`. `pyproject.toml`: extra `app`; `httpx` in dev for the test client.
+- Review fixes: an old version's row id (`current=0`) gives 404, never the file that replaced it; each thumbnail write uses its own temporary file (concurrent requests); thumbnails are `no-cache` with an ETag naming the variant, so a picture that has since become sensitive is never shown from the browser's copy.
 - Tests: `test_browse.py`, `test_server.py` (also green with `--pg`).
 - Not yet: the React screens, pHash look-alike and duplicate views, the service unit and deploy notes.
 
