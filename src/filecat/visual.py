@@ -156,14 +156,17 @@ def hash_pending(c, seconds, only=None, stop_when=None, workers=2):
 
     def flush(todo, twin):
         nonlocal reused, done, bad
-        for fid, job in todo:
-            store(fid, job.result() if pool else _work(job))
+        c.commit()  # the reuse lookups' transaction ends before the decodes are waited for: none may be open meanwhile
+        results = [(fid, job.result() if pool else _work(job)) for fid, job in todo]
+        for fid, res in results:
+            store(fid, res)
         c.commit()
         for fid, owner, fp in twin:  # same bytes as a file decoded just above
             r = c.execute(
                 "SELECT state,hash,width,height FROM visual_hashes WHERE file_id=? AND algo=?", (owner, ALGO)
             ).fetchone()
             if r[0] == "error":  # an I/O failure belongs to that path, not to the bytes: try this path itself
+                c.commit()  # (decoding it is slow work: commit first)
                 store(fid, _work(fp))
             else:
                 c.execute(

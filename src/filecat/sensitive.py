@@ -45,10 +45,8 @@ def pending_where():
 
 def service_scorer(model=None):
     """Scores through the strata-models service (low priority: this is background work behind interactive jobs)."""
-    try:
-        from strata_python.clients import models
-    except ImportError:
-        sys.exit("sensitive scoring needs the strata-models client: pip install 'strata-filecat[sensitive]'")
+    from strata_python.clients import models  # standard library only; strata-python is a dependency for its db anyway
+
     if not models.available():
         sys.exit("the strata-models service is not running (STRATA_MODELS_URL says where it should be)")
 

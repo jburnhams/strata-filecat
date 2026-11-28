@@ -46,7 +46,7 @@ def build_parser():
     x.add_argument("--model", default=sensitive.DEFAULT_MODEL, help="the service's model key for the nsfw role")
     x.add_argument("--stop-when", help='shell command; scoring stops while it succeeds (e.g. "pgrep -f bsdtar")')
     x = sub.add_parser(
-        "serve", help="the web app: browse and filter the catalogue (read-only; pip install 'strata-filecat[app]')"
+        "serve", help="the web app: browse and filter the catalogue (read-only; pip install 'strata-filecat[visual]')"
     )
     x.add_argument("--host", default="127.0.0.1", help="listen address (default: this machine only; there is no login)")
     x.add_argument("--port", type=int, default=8372)
@@ -118,7 +118,7 @@ def main(argv=None):
         try:
             from .server import app as server_app
         except ImportError:
-            sys.exit("the web app needs its extra: pip install 'strata-filecat[app]'")
+            sys.exit("the web app needs Pillow: pip install 'strata-filecat[visual]'")
         c.close()  # each request opens its own connection
         server_app.main(["--host", a.host, "--port", str(a.port)])
     elif a.cmd == "sensitive":

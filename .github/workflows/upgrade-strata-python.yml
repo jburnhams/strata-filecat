@@ -1,7 +1,7 @@
 name: Upgrade strata-python
 
-# strata-python is a git dependency that tracks its main branch; uv.lock pins the commit. This moves the pin weekly (and on demand): it runs the
-# whole gate and the integration tests on the new commit, and only if they pass opens a PR with the lockfile change. The gate runs here because a PR
+# strata-python comes from PyPI with a range capped at the next minor; uv.lock pins the release. This moves the pin weekly (and on demand): it runs
+# the whole gate on the new release, and only if they pass opens a PR with the lockfile change. The gate runs here because a PR
 # opened with the default token does not start the other workflows. Needs Settings > Actions > "Allow GitHub Actions to create pull requests".
 
 on:
@@ -37,4 +37,4 @@ jobs:
           title: Upgrade strata-python
           commit-message: Upgrade strata-python (uv lock --upgrade-package strata-python)
           body: |
-            Moves the strata-python pin in `uv.lock` to its latest `main`. The gate (`strata-check`) passed on the new commit in the workflow run that opened this PR.
+            Moves the strata-python pin in `uv.lock` to its newest release in the range. Read its CHANGELOG (each breaking line ends with the migration). The gate (`strata-check`) passed on the new release in the workflow run that opened this PR.

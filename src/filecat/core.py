@@ -94,6 +94,7 @@ def ingest_archive(c, cl, arch, root_label=None, strip=None, skip=None):
     if c.execute("SELECT 1 FROM sources WHERE collection_id=? AND name=?", (cl["id"], name)).fetchone():
         print(f"{name}: already in catalogue")
         return
+    c.commit()  # end the read: a tar's index is every header in the file, so reading it can take minutes
     ents = read_index(arch)
     st = os.stat(arch)
     ts = prof.meta(name)
@@ -143,6 +144,7 @@ def scan_root(c, cl, label, path):
             (cl["id"], label),
         )
     }
+    c.commit()  # nothing stays open while the walk lists a big or slow directory
     seen = []
     for dp, dn, fns in os.walk(path):
         dn[:] = [d for d in dn if not d.startswith(".")]
