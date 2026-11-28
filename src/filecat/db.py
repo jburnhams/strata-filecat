@@ -4,8 +4,11 @@ Where: FILECAT_DB, else the first line of ~/.config/filecat/database, else ~/.lo
 a SQLite path or a PostgreSQL URL. The file is how every caller agrees without its own environment (the timer, the
 Takeout inbox, a shell); a PostgreSQL setup holds e.g. postgresql:///mydb?options=-csearch_path%3Dfilecat (schema filecat
 of the shared database).
-Schema: SQLAlchemy models (models.py) with Alembic migrations (migrations/), through omarchy_db; pending migrations
-are applied on connect. A SQLite catalogue from before Alembic (PRAGMA user_version 2, same tables) is adopted by
+Schema: SQLAlchemy models (models.py) with Alembic migrations (migrations/), through strata_python.db; pending
+migrations are applied on connect. A PostgreSQL catalogue is opened only by a process that says so (STRATA_DB_LIVE=1
+in its service unit or launcher; never under tests), and its engine is strata_python.db's bounded one: a few
+connections, a 2 min statement timeout and a 2 min limit on a transaction left idle, so no code may hold a transaction
+open across slow work (hashing, decoding, a service call): it commits first. A SQLite catalogue from before Alembic (PRAGMA user_version 2, same tables) is adopted by
 stamping it at the first revision, so nothing is rewritten.
 
 The code keeps sqlite3-style calls (`c.execute(sql, params)` with `?` placeholders, `with c:` for a transaction,
@@ -16,9 +19,9 @@ import os
 import re
 from pathlib import Path
 
-import omarchy_db
-from omarchy_db.config import with_search_path
 from sqlalchemy import bindparam, inspect, text
+from strata_python import db as strata_db
+from strata_python.db.config import with_search_path
 
 DB_ENV = "FILECAT_DB"
 DB_FILE = "~/.config/filecat/database"
@@ -43,7 +46,7 @@ def configured():
 def db_url():
     v = configured()
     if v.startswith(("postgresql:", "postgres:", "postgresql+psycopg:")):
-        return with_search_path(omarchy_db.normalise_url(v), SCHEMA)
+        return with_search_path(strata_db.normalise_url(v), SCHEMA)
     return "sqlite:///" + os.path.abspath(os.path.expanduser(v))
 
 
@@ -130,7 +133,7 @@ def _adopt_pre_alembic(engine):
     names = inspect(engine).get_table_names()
     if "files" in names and "alembic_version" not in names:
         from alembic import command
-        from omarchy_db.migrations import make_config
+        from strata_python.db.migrations import make_config
 
         from .models import Base
 
@@ -145,7 +148,8 @@ def connect(path=None):
     url = db_url() if path is None else (path if "://" in path else "sqlite:///" + os.path.abspath(path))
     if url.startswith("sqlite:///"):
         os.makedirs(os.path.dirname(url.removeprefix("sqlite:///")) or ".", exist_ok=True)
-    engine = omarchy_db.connect(url, **({} if url.startswith("sqlite") else {"pool_size": 2}))
+    # one connection in use at a time (Conn holds it); strata_python.db bounds the pool and sets the server timeouts
+    engine = strata_db.connect(url)
     if engine.dialect.name == "sqlite":
         from sqlalchemy import event
 
@@ -157,5 +161,5 @@ def connect(path=None):
             cur.close()
 
     _adopt_pre_alembic(engine)
-    omarchy_db.upgrade(engine, MIGRATIONS, Base.metadata, owner_role=SCHEMA, schema=SCHEMA)
+    strata_db.upgrade(engine, MIGRATIONS, Base.metadata, owner_role=SCHEMA, schema=SCHEMA)
     return Conn(engine)

@@ -4,9 +4,23 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 
 ## 2026-11-28
 
+**Move to strata_python.db (branch `claude/project-thread-p3myib`).** Every strata app should be on the same database layer, with the bounded Postgres pools strata-python now has, so filecat leaves omarchy_db (jburnhams/database) for strata_python.db. Same tables, revisions and naming convention: an existing catalogue opens as it is. A live run now needs `STRATA_DB_LIVE=1` where it had `OMARCHY_DB_LIVE=1`.
+
+- `pyproject.toml`, `uv.lock`: the dependency is `strata-python[db]>=0.2.27,<0.3` from PyPI (was `omarchy-db` and strata-python from git); the `sensitive` extra is gone (the models client comes with it); the dev group is `strata-python[dev]` plus Pillow and diff-cover; `[tool.omarchy-db]` is `[tool.strata-db]`; tests no longer switch off strata-python's db plugin.
+- `src/filecat/db.py`: `strata_python.db.connect` and `upgrade` (the bounded engine replaces the hand-set `pool_size=2`).
+- `src/filecat/models.py`: the base class written out with strata_python.db's `NAMING_CONVENTION` (the same names omarchy_db used).
+- `src/filecat/core.py`: `ingest_archive` commits before it reads an archive's index (a tar's is every header in the file) and `scan_root` after reading the root's rows, so no transaction sits idle while the disk is read; on Postgres the server now ends one after 2 min.
+- `src/filecat/visual.py`: the visual pass commits before it waits for decodes, and before it decodes a twin in process, for the same reason.
+- `src/filecat/sensitive.py`: imports the models client directly.
+- `tests/unit/test_transactions.py`: **new**. The tar index, hashing, decoding and scoring each run with no transaction open (the first two failed before the fixes above).
+- `tests/unit/test_database.py`, `tests/conftest.py`: strata_python.db's standard tests and plugin.
+- `.github/workflows/unit.yml`: `strata-db check` and the tests on a throwaway Postgres (`--pg`) in the job itself, instead of the shared workflow in jburnhams/database. `upgrade-strata-python.yml`: comments for a PyPI pin.
+- `AGENTS.md`, `README.md`, `docs/progress.md`: the new layer, the live switch, the commit-before-slow-work rule, and what happened with the draft revision.
+- Correction to the entry below: the sensitive-scores migration on main is `709294a82d2e`. `258c616ad7c6` was the draft on the PR branch; a catalogue that had run it could not open ("Can't locate revision") until it was re-stamped.
+
 **Sensitive scores (branch `sensitive-scores`).** One 0-1 number per image for nudity and sexual content, so every collection can be filtered or reviewed the same way.
 
-- `models.py`, migration `258c616ad7c6`: **new table** `sensitive_scores` (file_id, model, state ok / unsupported / error, score float, frames for videos).
+- `models.py`, migration `709294a82d2e`: **new table** `sensitive_scores` (file_id, model, state ok / unsupported / error, score float, frames for videos).
 - `sensitive.py`: **new**. `score_pending` (time-boxed, resumable, same shape as the visual hashes): paths go to the strata-models service's `nsfw` role in batches of 32 at low priority; identical files (same SHA-256) copy the score; unreadable files are recorded once. `summary`.
 - `cli.py`: `filecat sensitive [--seconds N] [--collection C] [--model KEY] [--stop-when CMD]`; not part of `filecat run`. `report` shows counts at 0.5 and 0.9.
 - `pyproject.toml`: extra `sensitive` (strata-python's models client). Tests use a fake scorer.

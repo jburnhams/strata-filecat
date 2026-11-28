@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "One catalogue and SHA-256 index for many file collections (SQLite or PostgreSQL)"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["omarchy-db>=0.1"]       # SQLAlchemy, Alembic, psycopg; github.com/jburnhams/database (python/), not on PyPI
+dependencies = [
+    "strata-python[db]>=0.2.27,<0.3",   # strata_python.db (SQLAlchemy, Alembic, psycopg) and the strata-models client; while 0.x a minor release may break, so the cap is the next minor
+]
 
 [project.scripts]
 filecat = "filecat.cli:main"
@@ -19,22 +21,11 @@ visual = [
     "pillow-heif>=0.18",
 ]
 
-sensitive = [
-    "strata-python",     # its client for the strata-models service (the `nsfw` role scores images)
-]
 
 [dependency-groups]
 dev = [
-    "pytest>=8",
-    "pytest-cov>=5",
-    "pytest-randomly",
-    "pytest-timeout",
-    "pytest-xdist",
+    "strata-python[dev]",   # ruff, pyright, ty and the pytest plugins at the versions strata-check expects
     "diff-cover",
-    "ruff",
-    "pyright",
-    "ty",
-    "strata-python",     # only for its strata-check gate (scripts/check); the app itself needs nothing from it
     "pillow>=10",
     "pillow-heif>=0.18",
 ]
@@ -42,15 +33,11 @@ dev = [
 [tool.uv]
 default-groups = ["dev"]
 
-[tool.uv.sources]
-# strata-python tracks main (no tag): uv.lock pins the commit, `uv lock --upgrade-package strata-python` moves it
-strata-python = { git = "https://github.com/jburnhams/strata-python" }
-omarchy-db = { git = "https://github.com/jburnhams/database", subdirectory = "python" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/filecat"]
 
-[tool.omarchy-db]
+[tool.strata-db]   # strata_python.db's declaration: `strata-db check` / `revision` and the pytest plugin read it
 app = "filecat"
 models = "filecat.models:Base"
 migrations = "src/filecat/migrations"
@@ -58,7 +45,7 @@ migrations = "src/filecat/migrations"
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests/unit"]
-addopts = "-ra --timeout=300 --strict-markers -p no:strata_python_db"
+addopts = "-ra --timeout=300 --strict-markers"
 
 [tool.coverage.run]
 source = ["src/filecat"]

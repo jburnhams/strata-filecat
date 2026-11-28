@@ -35,14 +35,14 @@ jobs:
         run: uv run --no-sync strata-check --fast
       - name: Unit tests with coverage
         run: uv run --no-sync pytest --cov --cov-report=term
-
-  database:
-    # migrations (dbtool check) and the same tests on a throwaway PostgreSQL 18, through the shared workflow in
-    # jburnhams/database (it also runs them on SQLite)
-    uses: jburnhams/database/.github/workflows/app-db.yml@main
-    with:
-      install: uv pip install -e . --group dev
-      tests: tests/unit
-      # strata-python's own db pytest plugin (strata_python.db, the successor of omarchy-db) registers fixtures with the same
-      # names as omarchy_db.testing's and refuses to run while it is off; filecat is still on omarchy-db, so switch it off here.
-      pytest-args: -o addopts= -p no:strata_python_db
+      - name: Migrations run from empty, match the models and downgrade (strata-db check)
+        if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'
+        run: uv run --no-sync strata-db check
+      # The catalogue's main home is a shared PostgreSQL, so the tests also run on a throwaway one the run starts for itself
+      # (strata-python's --pg; needs the server binaries, which the Ubuntu image ships). SQLite alone would hide
+      # Postgres-only behaviour (types, BYTEA, locking).
+      - name: Unit tests on Postgres
+        if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'
+        run: |
+          ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
+          uv run --no-sync pytest --pg -q
