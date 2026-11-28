@@ -1118,6 +1118,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+sensitive = [
+    { name = "strata-python" },
+]
 visual = [
     { name = "pillow" },
     { name = "pillow-heif" },
@@ -1144,8 +1147,9 @@ requires-dist = [
     { name = "omarchy-db", git = "https://github.com/jburnhams/database?subdirectory=python" },
     { name = "pillow", marker = "extra == 'visual'", specifier = ">=10" },
     { name = "pillow-heif", marker = "extra == 'visual'", specifier = ">=0.18" },
+    { name = "strata-python", marker = "extra == 'sensitive'", git = "https://github.com/jburnhams/strata-python" },
 ]
-provides-extras = ["visual"]
+provides-extras = ["visual", "sensitive"]
 
 [package.metadata.requires-dev]
 dev = [

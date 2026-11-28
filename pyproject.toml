@@ -19,6 +19,10 @@ visual = [
     "pillow-heif>=0.18",
 ]
 
+sensitive = [
+    "strata-python",     # its client for the strata-models service (the `nsfw` role scores images)
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8",

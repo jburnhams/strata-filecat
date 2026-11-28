@@ -8,7 +8,7 @@ read the same on both engines.
 """
 
 from omarchy_db import make_base
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, LargeBinary, String, UniqueConstraint, text
+from sqlalchemy import BigInteger, Float, ForeignKey, Index, Integer, LargeBinary, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_base()
@@ -92,6 +92,18 @@ class VisualHash(Base):
     hash: Mapped[int | None] = mapped_column(BigInteger, default=None)
     width: Mapped[int | None] = mapped_column(Integer, default=None)
     height: Mapped[int | None] = mapped_column(Integer, default=None)
+
+
+class SensitiveScore(Base):
+    """How sensitive an image file row is (0-1, nudity or sexual content), by the strata-models service's `nsfw` role. One
+    row per file version and model key, so a new model is scored beside the old one; `state` is 'ok', 'unsupported' or
+    'error' (tried once, score empty)."""
+
+    __tablename__ = "sensitive_scores"
+    file_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model: Mapped[str] = mapped_column(String, primary_key=True)
+    state: Mapped[str] = mapped_column(String, server_default="ok", default="ok")
+    score: Mapped[float | None] = mapped_column(Float, default=None)
 
 
 class FileLabel(Base):

@@ -1,6 +1,6 @@
 """Reports: per collection and across collections."""
 
-from . import labels
+from . import labels, sensitive
 from .core import coll, roots_of
 
 
@@ -48,6 +48,11 @@ def report(c, name=None):
         ).fetchone()
         if vh:
             print(f"   visual hashes: {vh:,} image files ({vb:,} unreadable)")
+        ss, sb, s5, s9 = sensitive.summary(c, cid)
+        if ss:
+            print(
+                f"   sensitive scores: {ss:,} image files ({sb:,} unreadable), {s5:,} at 0.5 or more, {s9:,} at 0.9 or more"
+            )
         for kind, nv, nl in labels.summary(c, cid):
             print(f"   labels '{kind}': {nl:,} on current files, {nv:,} distinct")
         print(f"   identical content inside the collection: {g:,} groups, {ex:,} redundant files, {gb(red)}")

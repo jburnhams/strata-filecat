@@ -2,6 +2,16 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-28
+
+**Sensitive scores (branch `sensitive-scores`).** One 0-1 number per image for nudity and sexual content, so every collection can be filtered or reviewed the same way.
+
+- `models.py`, migration `258c616ad7c6`: **new table** `sensitive_scores` (file_id, model, state ok / unsupported / error, score float).
+- `sensitive.py`: **new**. `score_pending` (time-boxed, resumable, same shape as the visual hashes): paths go to the strata-models service's `nsfw` role in batches of 32 at low priority; identical files (same SHA-256) copy the score; unreadable files are recorded once. `summary`.
+- `cli.py`: `filecat sensitive [--seconds N] [--collection C] [--model KEY] [--stop-when CMD]`; not part of `filecat run`. `report` shows counts at 0.5 and 0.9.
+- `pyproject.toml`: extra `sensitive` (strata-python's models client). Tests use a fake scorer.
+- Not done: video (frames through the same role), camera RAW, HEIC where the service has no HEIF support, per-category scores (gore, violence).
+
 ## 2026-11-15
 
 **File labels from a profile (branch `file-labels`).** Exports often carry labels next to the file (a sidecar listing the people in a photo, say). filecat stays service-neutral: a profile opts in with `label_exts` and `labels(rel_path)`; filecat reads each current file once and stores the result.
