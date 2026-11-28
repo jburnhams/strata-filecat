@@ -19,6 +19,11 @@ visual = [
     "pillow-heif>=0.18",
 ]
 
+app = [
+    "strata-python>=0.2.27,<0.3",   # the web app's server skeleton, settings and API contracts (brings FastAPI and uvicorn)
+    "pillow>=10",
+    "pillow-heif>=0.18",
+]
 sensitive = [
     "strata-python",     # its client for the strata-models service (the `nsfw` role scores images)
 ]
@@ -34,7 +39,8 @@ dev = [
     "ruff",
     "pyright",
     "ty",
-    "strata-python",     # only for its strata-check gate (scripts/check); the app itself needs nothing from it
+    "strata-python",     # its strata-check gate (scripts/check), and the web app's server code under test
+    "httpx>=0.27,<1",    # FastAPI's TestClient
     "pillow>=10",
     "pillow-heif>=0.18",
 ]

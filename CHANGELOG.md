@@ -2,6 +2,18 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-28 (web app, step 1)
+
+**`filecat serve`: the web app's read-only API (branch `filecat-app`).** Asked for: a UI to search, browse and filter files and images, by collection, pHash and sensitive score, built like python-app-template. This is the backend step; the React screens and the similar/duplicates views follow in their own PRs.
+
+- `server/app.py`, `server/landing.html`: **new**. FastAPI app on strata-python's server skeleton (`/api/health`, `/api/settings`, `/api/system`, `/api/docs`, error answers): `GET /api/collections`, `GET /api/files` (filters, sort, cursor paging, total on the first page), `GET /api/files/{id}` (with copies of the same content), `GET /api/files/{id}/thumb` (small or large).
+- `browse.py`: **new**. The queries, framework free: portable SQL with keyset paging for four sorts; `disk_path` keeps everything served under a collection's root.
+- `thumbs.py`: **new**. Thumbnails of pictures (Pillow, HEIC with pillow-heif) and videos (one ffmpeg frame), cached on disk by file row, size and variant. Sensitive pictures are blurred on the server (shrunk to 12 px and back up) unless `reveal=true`.
+- `appsettings.py`: **new**. `sensitive_threshold`, `thumb_cache`, `sensitive_model` (strata-python settings: `~/.filecat/settings.json`, `FILECAT_<KEY>`).
+- `cli.py`: `filecat serve [--host] [--port 8372]`. `pyproject.toml`: extra `app`; `httpx` in dev for the test client.
+- Tests: `test_browse.py`, `test_server.py` (also green with `--pg`).
+- Not yet: the React screens, pHash look-alike and duplicate views, the service unit and deploy notes.
+
 ## 2026-11-28
 
 **Sensitive scores (branch `sensitive-scores`).** One 0-1 number per image for nudity and sexual content, so every collection can be filtered or reviewed the same way.
