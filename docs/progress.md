@@ -31,3 +31,9 @@ Open: a `filecat verify` pass (re-hash a sample, flag changed files), a schema m
 
 ## 2026-11-15: CI on omarchy-db next to strata-python
 The shared `database` job broke on main when strata-python 0.2.x started registering a db pytest plugin (`strata_python_db`) whose fixtures share names with `omarchy_db.testing`'s standard tests ("the strata_python.db fixtures are off"). Workaround: the job passes `-p no:strata_python_db`. Proper fix, later: move filecat to `strata_python.db` (rename `[tool.omarchy-db]` to `[tool.strata-db]`, `STRATA_DB_*` variables) as strata-stills did.
+
+## 2026-11-28: sensitive scores
+- Model choice (made in strata-models, see its docs/progress.md): a binary NSFW image classifier (Marqo's ViT-tiny at 384 px) beat the NudeNet detector on a hand-checked sample of 341 ordinary photos: NudeNet gave 0.45-0.7 to everyday pictures and 0.38-0.44 to explicit ones, so its box score is not a fraction of anything; the classifier is near 0 or 1 with doubtful pictures in between.
+- Stored as one float per (file version, model key) in `sensitive_scores`; `state` keeps unreadable files from being retried. Only the number is stored, the cut-off is the caller's.
+- Not in `filecat run`: scoring needs the GPU service, so a backfill is started on purpose (`filecat sensitive --seconds N`).
+- Video: five frames at 10, 30, 50, 70 and 90 % of the duration, score each, keep the maximum and the frame count; a short scene between frames can be missed. Open: camera RAW (embedded preview), gore and violence as separate scores (zero-shot CLIP prompts were useless in the first try, a vision-language model needs a labelled sample).

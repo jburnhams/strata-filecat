@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from . import core, labels, report, visual
+from . import core, labels, report, sensitive, visual
 from .db import connect
 
 
@@ -38,6 +38,13 @@ def build_parser():
     x.add_argument("--seconds", type=int, default=1500)
     x.add_argument("--collection")
     x.add_argument("--workers", type=int, default=2, help="decoding processes (default 2, niced; 1 = in-process)")
+    x = sub.add_parser(
+        "sensitive", help="sensitive score (0-1) of image files that have none yet, by a strata-models service"
+    )
+    x.add_argument("--seconds", type=int, default=1500)
+    x.add_argument("--collection")
+    x.add_argument("--model", default=sensitive.DEFAULT_MODEL, help="the service's model key for the nsfw role")
+    x.add_argument("--stop-when", help='shell command; scoring stops while it succeeds (e.g. "pgrep -f bsdtar")')
     x = sub.add_parser("similar", help="byte-different images that look the same (pHash distance)")
     x.add_argument("--distance", type=int, default=6, help="max Hamming distance of 64 bits")
     x.add_argument("--across", action="store_true", help="only groups spanning more than one collection")
@@ -102,6 +109,8 @@ def main(argv=None):
         core.hash_pending(c, a.seconds, a.collection, a.stop_when)
     elif a.cmd == "visual-hash":
         visual.hash_pending(c, a.seconds, a.collection, workers=a.workers)
+    elif a.cmd == "sensitive":
+        sensitive.score_pending(c, a.seconds, a.collection, model=a.model, stop_when=a.stop_when)
     elif a.cmd == "similar":
         visual.similar(c, a.distance, a.across, a.limit, a.collection)
     elif a.cmd == "labels":
