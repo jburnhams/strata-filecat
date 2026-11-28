@@ -58,7 +58,7 @@ migrations = "src/filecat/migrations"
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests/unit"]
-addopts = "-ra --timeout=300 --strict-markers"
+addopts = "-ra --timeout=300 --strict-markers -p no:strata_python_db"
 
 [tool.coverage.run]
 source = ["src/filecat"]
