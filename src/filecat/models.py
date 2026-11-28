@@ -1,5 +1,5 @@
-"""The catalogue's tables as SQLAlchemy models (omarchy_db). Alembic generates the migrations from these
-(`dbtool revision -m ...` in this repo); the same tables work on SQLite (tests, other machines) and on the shared
+"""The catalogue's tables as SQLAlchemy models (strata_python.db). Alembic generates the migrations from these
+(`strata-db revision -m ...` in this repo); the same tables work on SQLite (tests, other machines) and on the shared
 PostgreSQL (schema `filecat` of the configured database).
 
 Same columns as the original hand-written SQLite schema (user_version 2). Sizes, mtimes and CRC32 are BIGINT: files
@@ -7,11 +7,24 @@ over 2 GB and unsigned 32-bit CRCs do not fit a Postgres INTEGER. Flags stay int
 read the same on both engines.
 """
 
-from omarchy_db import make_base
-from sqlalchemy import BigInteger, Float, ForeignKey, Index, Integer, LargeBinary, String, UniqueConstraint, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    BigInteger,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    MetaData,
+    String,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
+from strata_python.db import NAMING_CONVENTION
 
-Base = make_base()
+
+class Base(MappedAsDataclass, DeclarativeBase):  # written out, as strata_python.db asks, so ty and pyright accept it
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
 class Collection(Base):
