@@ -1,3 +1,5 @@
+import os
+
 from test_visual import catalogue, pic
 
 from filecat import core, report, sensitive
@@ -89,3 +91,18 @@ def test_videos_are_left_alone_without_ffmpeg(db, tree, monkeypatch):
     monkeypatch.setattr(sensitive.shutil, "which", lambda n: None)
     assert sensitive.score_pending(db, 30, scorer=fake_scorer([])) == 0
     assert db.execute("SELECT COUNT(*) FROM sensitive_scores").fetchone()[0] == 0
+
+
+def test_a_video_frame_ffmpeg_did_not_write_is_skipped(tmp_path, monkeypatch):
+    # ffmpeg exits 0 without writing a file when a seek lands past the end of a short stream: that frame is skipped, the run goes on
+    probe = type("P", (), {"stdout": "1.0\n"})()
+
+    def run(cmd, **kw):
+        if cmd[0] == "ffmpeg" and not cmd[-1].endswith(("f0.jpg", "f2.jpg")):
+            return None  # writes nothing
+        if cmd[0] == "ffmpeg":
+            open(cmd[-1], "wb").write(b"jpeg")
+        return probe
+
+    monkeypatch.setattr(sensitive.subprocess, "run", run)
+    assert [os.path.basename(f) for f in sensitive.video_frames("clip.mp4", str(tmp_path))] == ["f0.jpg", "f2.jpg"]
