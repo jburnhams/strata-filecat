@@ -220,16 +220,26 @@ export function BrowseScreen() {
   const reveal = useRevealed()
   const loaded: FileItem[] = files.status === 'ready' ? files.data : []
   const pictures = useMemo(() => loaded.filter(f => f.kind !== 'other'), [loaded])
-  const items: LightboxItem[] = pictures.map(f => ({
+  const [params] = useSearchParams()
+  const opening = params.get('view')
+  // A link or reload can name a picture on a page that is not loaded: read that file by itself and put it in front of the
+  // set, so the lightbox opens on it whatever page of the grid it is on.
+  const linkedId = opening !== null && /^\d+$/.test(opening) ? Number(opening) : null
+  const loadedHas = linkedId !== null && pictures.some(f => f.id === linkedId)
+  const linked = useLoad({
+    queryKey: keys.file(linkedId ?? 0),
+    queryFn: () => api.get('/api/files/{file_id}', { path: { file_id: linkedId ?? 0 } }),
+    enabled: linkedId !== null && !loadedHas && files.status === 'ready',
+  })
+  const extra = linkedId !== null && !loadedHas && linked.status === 'ready' && linked.data.file.kind !== 'other' ? [linked.data.file] : []
+  const items: LightboxItem[] = [...extra, ...pictures].map(f => ({
     id: String(f.id),
     src: thumbUrl(f.id, 'large', f.blurred && reveal.isRevealed(String(f.id))),
     thumb: thumbUrl(f.id, 'small', f.blurred && reveal.isRevealed(String(f.id))),
     label: f.path,
-    natural: f.width && f.height ? [f.width, f.height] : undefined,
+    natural: f.width && f.height ? ([f.width, f.height] as const) : undefined,
   }))
   const lightbox = useLightboxUrl(items)
-  const [params] = useSearchParams()
-  const opening = params.get('view')
 
   return (
     <>

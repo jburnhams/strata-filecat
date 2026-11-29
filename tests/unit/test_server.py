@@ -161,5 +161,30 @@ def test_the_web_apps_schema_file_matches_the_server():
     from strata_python import web
 
     path = os.path.join(os.path.dirname(__file__), "..", "..", "web", "openapi.json")
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8") as f:  # universal newlines: a Windows checkout may have CRLF
         assert f.read() == web.openapi_text(server.create_app())
+
+
+def test_serving_warms_pillow_and_schema_generation_does_not(monkeypatch):
+    # `filecat openapi` builds the app without Pillow being importable; only a server that will serve thumbnails warms it.
+    warmed = []
+    monkeypatch.setattr(thumbs, "warm", lambda: warmed.append(1))
+    server.create_app()
+    assert warmed == []
+    monkeypatch.setattr(server.web, "serve", lambda *a, **k: None)
+    server.main([])
+    assert warmed == [1]
+
+
+def test_a_thumbnail_another_request_just_wrote_is_not_an_error(tmp_path, monkeypatch):
+    # On Windows os.replace is refused (PermissionError) while another request has the target open; its copy is the same picture.
+    pic(tmp_path / "x.png", 3, (800, 600))
+    real = thumbs.os.replace
+
+    def refuse(src, dst):
+        real(src, dst)  # the other request's file is there ...
+        raise PermissionError("in use")  # ... and ours is refused
+
+    monkeypatch.setattr(thumbs.os, "replace", refuse)
+    data = thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False)
+    assert data and not [p for p in (tmp_path / "c").rglob("*.tmp")]

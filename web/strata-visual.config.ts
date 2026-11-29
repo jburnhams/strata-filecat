@@ -39,7 +39,7 @@ export default defineVisualConfig({
           },
         },
       },
-      { name: 'system', path: '/system' },
+      // /system is not screenshotted: the panel prints the server's uptime, which changes with the clock.
       { name: 'settings', path: '/settings', states: { general: [], appearance: { path: '/settings?tab=appearance' } } },
     ],
   },

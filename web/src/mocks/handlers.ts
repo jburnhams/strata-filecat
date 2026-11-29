@@ -76,8 +76,8 @@ const panel = (id: number, blurred: boolean) =>
   }"/></svg>`
 
 export const handlers = [
-  http.get(at(paths.health), () => HttpResponse.json({ ok: true, version: systemStatus.version, commit: systemStatus.commit })),
-  http.get(at(paths.system), () => HttpResponse.json(systemStatus)),
+  http.get(at(paths.health), () => HttpResponse.json({ ok: true, version: systemStatus().version, commit: systemStatus().commit })),
+  http.get(at(paths.system), () => HttpResponse.json(systemStatus())),
   http.get(at(paths.settings), () => HttpResponse.json(mock.settings)),
   http.put(at(paths.settings), async ({ request }) => {
     const body = (await request.json()) as Partial<Settings>

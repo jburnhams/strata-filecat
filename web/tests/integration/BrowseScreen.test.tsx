@@ -84,6 +84,14 @@ describe('Browse', () => {
     expect(within(dialog).getByText(/chat-export \/ IMG_0101\.jpg/)).toBeInTheDocument()
   })
 
+  it('opens a linked picture that is not on the loaded page', async () => {
+    server.use(filesMany(150))
+    openApp('/?view=1')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('One identical copy')).toBeInTheDocument()
+    expect(within(dialog).getAllByText('IMG_0101.jpg', { exact: false }).length).toBeGreaterThan(0)
+  })
+
   it('does not open a lightbox for a file that is not a picture', async () => {
     const { user, router } = openApp('/')
     await user.click(await screen.findByRole('button', { name: tile('notes.txt') }))

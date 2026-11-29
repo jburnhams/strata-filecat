@@ -71,12 +71,13 @@ export function manyFiles(count: number): FileItem[] {
   )
 }
 
-export const systemStatus: SystemStatus = {
+/** The server's answer: started a fixed 26 hours before the read, so the uptime shown is steady. */
+export const systemStatus = (): SystemStatus => ({
   version: '0.1.0',
   commit: '3f9c2a41b8d0aa11',
   python: '3.13.2',
   platform: 'Linux-6.12-x86_64',
-  started_at: '2026-11-28T08:00:00Z',
+  started_at: new Date(Date.now() - 26 * 3600_000).toISOString(),
   folders: [
     { name: 'home', path: '/home/ada/.filecat', exists: true, total_bytes: 512_000_000_000, free_bytes: 210_000_000_000 },
     {
@@ -88,4 +89,4 @@ export const systemStatus: SystemStatus = {
     },
   ],
   services: [],
-}
+})

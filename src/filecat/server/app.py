@@ -130,7 +130,6 @@ class FileQuery(BaseModel):
 
 
 def create_app() -> FastAPI:
-    thumbs.warm()
     app = web.base_app("filecat", __version__, SETTINGS, commit=COMMIT)
     app.state.catalogue = Catalogue()
     web.add_error_handlers(app)  # a ValueError is a 400 answer, a KeyError a 404
@@ -206,4 +205,5 @@ def create_app() -> FastAPI:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    thumbs.warm()  # Pillow's formats load once, before the first request's threads (see thumbs.warm)
     web.serve(create_app(), argv, default_port=8372, banner="filecat web app (read-only)")
