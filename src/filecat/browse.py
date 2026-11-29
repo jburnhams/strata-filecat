@@ -220,3 +220,97 @@ def disk_path(c: Conn, row: Row) -> str | None:
     base = os.path.realpath(r[0])
     full = os.path.realpath(os.path.join(base, row.path))
     return full if os.path.commonpath([base, full]) == base and os.path.isfile(full) else None
+
+
+def similar(
+    c: Conn, file_id: int, max_dist: int = 8, limit: int = 60, model: str = sensitive.DEFAULT_MODEL
+) -> list[tuple[Row, int]]:
+    """Files whose pHash is within `max_dist` bits of this file's, nearest first, as (row, distance). Files with the very
+    same content (same SHA-256) are left out: those are copies, listed by `get_file`'s caller, not look-alikes.
+
+    The database cannot count differing bits, so it finds candidates by banding (as `visual.similar` does): two 64-bit
+    hashes within d bits agree exactly on at least one of d+1 bands, so a file is a candidate when any band equals this
+    file's. Bit operations on the signed BIGINT work the same on both engines; the exact distance is counted here."""
+    own = c.execute(
+        "SELECT v.hash,f.sha256 FROM files f JOIN visual_hashes v ON v.file_id=f.id "
+        "WHERE f.id=? AND f.current=1 AND v.algo=? AND v.state='ok'",
+        (file_id, ALGO),
+    ).fetchone()
+    if own is None:
+        c.commit()
+        return []
+    h, sha = own[0], own[1]
+    nb = max_dist + 1
+    width = -(-64 // nb)
+    mask = (1 << width) - 1
+    bands = " OR ".join(f"((v.hash >> {b * width}) & {mask})=?" for b in range(nb))
+    cand = c.execute(
+        f"SELECT f.id,v.hash FROM files f JOIN visual_hashes v ON v.file_id=f.id "
+        f"WHERE f.current=1 AND f.state='ok' AND v.algo='{ALGO}' AND v.state='ok' AND f.id<>? AND ({bands})",
+        (file_id, *[(h >> (b * width)) & mask for b in range(nb)]),
+    ).fetchall()
+    found = sorted(
+        ((fid, d) for fid, oh in cand if (d := ((h ^ oh) & 0xFFFFFFFFFFFFFFFF).bit_count()) <= max_dist),
+        key=lambda x: (x[1], x[0]),
+    )
+    out: list[tuple[Row, int]] = []
+    for fid, d in found:
+        r = get_file(c, fid, model)
+        if r is not None and (sha is None or r.sha256 != bytes(sha).hex()):
+            out.append((r, d))
+            if len(out) >= limit:
+                break
+    return out
+
+
+@dataclass
+class DupGroup:
+    sha256: str
+    size: int
+    copies: int
+    wasted: int  # bytes that would be freed by keeping one: (copies - 1) * size
+    files: list[Row]  # the first few
+
+
+def duplicates(
+    c: Conn,
+    collection: str | None = None,
+    across: bool = False,
+    min_size: int = 0,
+    after: str | None = None,
+    limit: int = 30,
+    model: str = sensitive.DEFAULT_MODEL,
+    show: int = 6,
+) -> tuple[list[DupGroup], str | None]:
+    """Sets of current files with identical content, the most wasted space first; a cursor pages them (keyset on the wasted
+    bytes and the hash, so a scan adding files while someone pages does not repeat or skip a group)."""
+    where = "current=1 AND state='ok' AND sha256 IS NOT NULL AND size>=?"
+    params: list = [min_size]  # pyright: ignore[reportMissingTypeArgument]
+    if collection:
+        where += " AND collection_id=(SELECT id FROM collections WHERE name=?)"
+        params.append(collection)
+    having = "COUNT(*)>1" + (" AND COUNT(DISTINCT collection_id)>1" if across else "")
+    waste = "(COUNT(*)-1)*MAX(size)"  # not an alias: Postgres allows none in HAVING or ORDER BY expressions
+    if after:
+        try:
+            w, _, sha_hex = after.partition("\t")
+            wv, sv = int(w), bytes.fromhex(sha_hex)
+        except ValueError:
+            raise ValueError(f"bad cursor {after!r}") from None
+        having += f" AND ({waste}<? OR ({waste}=? AND sha256>?))"
+        params += [wv, wv, sv]
+    rows = c.execute(
+        f"SELECT sha256,COUNT(*),MAX(size) FROM files WHERE {where} GROUP BY sha256 HAVING {having} "
+        f"ORDER BY {waste} DESC, sha256 LIMIT ?",
+        (*params, limit + 1),
+    ).fetchall()
+    groups: list[DupGroup] = []
+    for sha, n, size in rows[:limit]:
+        files = c.execute(
+            f"SELECT {COLS} {FROM} WHERE f.current=1 AND f.state='ok' AND f.sha256=? ORDER BY c.name, f.root, f.path LIMIT ?",
+            (model, bytes(sha), show),
+        ).fetchall()
+        groups.append(DupGroup(bytes(sha).hex(), int(size), int(n), (int(n) - 1) * int(size), [_row(r) for r in files]))
+    c.commit()
+    nxt = f"{groups[-1].wasted}\t{groups[-1].sha256}" if len(rows) > limit and groups else None
+    return groups, nxt

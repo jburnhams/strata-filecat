@@ -8,6 +8,9 @@ import type { paths, Schema } from './api.generated'
 export type FileItem = Schema<'FileItem'>
 export type FileDetail = Schema<'FileDetail'>
 export type FilePage = Schema<'Page_FileItem_'>
+export type SimilarItem = Schema<'SimilarItem'>
+export type DuplicateGroup = Schema<'DuplicateGroup'>
+export type DuplicatePage = Schema<'Page_DuplicateGroup_'>
 export type Collection = Schema<'CollectionInfo'>
 export type Settings = Schema<'FilecatSettings'>
 /** `GET /api/system`: strata-python's SystemInfo, as the server sends it. */
@@ -22,6 +25,8 @@ export const keys = {
   collections: ['collections'],
   files: (filters: Filters) => ['files', filters] as const,
   file: (id: number) => ['files', 'one', id] as const,
+  similar: (id: number) => ['files', 'similar', id] as const,
+  duplicates: (collection: string, across: boolean) => ['duplicates', collection, across] as const,
 } as const
 
 export const SORTS = [
@@ -51,6 +56,7 @@ export type Filters = {
 }
 
 export const PAGE_SIZE = 60
+export const DUPLICATES_PAGE_SIZE = 20
 
 /** The query string `GET /api/files` takes for these filters (an empty filter is left out). */
 export function filesQuery(f: Filters) {

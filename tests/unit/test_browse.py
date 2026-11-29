@@ -2,7 +2,7 @@ import pytest
 from test_sensitive import files
 from test_visual import catalogue, pic
 
-from filecat import browse, core, sensitive
+from filecat import browse, core, sensitive, visual
 
 
 def scored(db, tree, specs, name="c"):
@@ -93,3 +93,60 @@ def test_disk_path_stays_inside_the_root(db, tree, tmp_path):
     assert browse.disk_path(db, browse.Row(**{**r.__dict__, "path": "../secret.png"})) is None
     assert browse.disk_path(db, browse.Row(**{**r.__dict__, "collection": "nope"})) is None
     assert browse.disk_path(db, browse.Row(**{**r.__dict__, "path": "missing.png"})) is None
+
+
+def test_look_alikes_are_found_by_phash_and_copies_are_left_out(db, tree):
+    catalogue(
+        db,
+        tree,
+        {
+            "a.png": lambda p: pic(p, 1, (400, 300)),
+            "a_small.jpg": lambda p: pic(p, 1, (100, 75), quality=60),
+            "copy.png": lambda p: pic(p, 1, (400, 300)),
+            "b.png": lambda p: pic(p, 2, (400, 300)),
+        },
+    )
+    core.hash_pending(db, 30)
+    visual.hash_pending(db, 30, workers=1)
+    ids = {r.path: r.id for r in browse.list_files(db, browse.Filters())[0]}
+    got = {r.path: d for r, d in browse.similar(db, ids["a.png"])}
+    assert (
+        set(got) == {"a_small.jpg"} and got["a_small.jpg"] <= 6
+    )  # the copy is not a look-alike; the other picture is far
+    assert browse.similar(db, ids["b.png"]) == []  # a different picture is far
+    assert browse.similar(db, 99999) == []
+
+
+def test_a_file_with_no_hash_has_no_look_alikes(db, tree):
+    catalogue(db, tree, {"notes.txt": lambda p: p.write_text("hi")})
+    (r,) = browse.list_files(db, browse.Filters())[0]
+    assert browse.similar(db, r.id) == []
+
+
+def test_duplicate_groups_most_wasteful_first_and_paged(db, tree):
+    big = lambda p: p.write_bytes(b"x" * 5000)
+    catalogue(
+        db,
+        tree,
+        {
+            "a1.bin": big,
+            "a2.bin": big,
+            "a3.bin": big,
+            "b1.bin": lambda p: p.write_bytes(b"y" * 800),
+            "b2.bin": lambda p: p.write_bytes(b"y" * 800),
+            "u.bin": lambda p: p.write_bytes(b"z"),
+        },
+    )
+    core.hash_pending(db, 30)
+    groups, nxt = browse.duplicates(db)
+    assert [(g.copies, g.size, g.wasted) for g in groups] == [(3, 5000, 10000), (2, 800, 800)] and nxt is None
+    assert sorted(f.path for f in groups[0].files) == ["a1.bin", "a2.bin", "a3.bin"]
+    first, nxt = browse.duplicates(db, limit=1)
+    assert [g.copies for g in first] == [3] and nxt
+    rest, nxt2 = browse.duplicates(db, after=nxt, limit=1)
+    assert [g.copies for g in rest] == [2] and nxt2 is None
+    assert [g.copies for g in browse.duplicates(db, min_size=1000)[0]] == [3]
+    assert browse.duplicates(db, across=True)[0] == []  # one collection only
+    assert [g.copies for g in browse.duplicates(db, collection="c")[0]] == [3, 2]
+    with pytest.raises(ValueError, match="bad cursor"):
+        browse.duplicates(db, after="zz")

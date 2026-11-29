@@ -188,3 +188,23 @@ def test_a_thumbnail_another_request_just_wrote_is_not_an_error(tmp_path, monkey
     monkeypatch.setattr(thumbs.os, "replace", refuse)
     data = thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False)
     assert data and not [p for p in (tmp_path / "c").rglob("*.tmp")]
+
+
+def test_look_alikes_and_duplicates_over_http(client, db):
+    # the fixture has three different pictures and a text file: nothing is a look-alike or a duplicate yet
+    a = ids(client)["a_90.png"]["id"]
+    assert client.get(f"/api/files/{a}/similar").json() == []
+    assert client.get("/api/files/9999/similar").status_code == 404
+    assert client.get(f"/api/files/{a}/similar", params={"distance": 99}).status_code == 422
+    page = client.get("/api/duplicates").json()
+    assert page == {"items": [], "next": None, "total": None}
+    assert client.get("/api/duplicates", params={"after": "zz"}).status_code == 400
+
+
+def test_duplicates_list_each_set_with_its_files(db, tree, monkeypatch, tmp_path):
+    monkeypatch.setenv("FILECAT_HOME", str(tmp_path / "home"))
+    big = lambda p: p.write_bytes(b"x" * 4000)
+    catalogue(db, tree, {"a1.bin": big, "a2.bin": big, "u.bin": lambda p: p.write_bytes(b"z")})
+    core.hash_pending(db, 30)
+    (g,) = TestClient(server.create_app()).get("/api/duplicates").json()["items"]
+    assert g["copies"] == 2 and g["wasted"] == 4000 and sorted(f["name"] for f in g["files"]) == ["a1.bin", "a2.bin"]

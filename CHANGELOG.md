@@ -2,6 +2,15 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-29 (web app, step 3)
+
+**Look-alikes and duplicates (branch `filecat-similar`).** The pHash and SHA-256 work, in the web app.
+
+- `browse.py`: `similar` (files within N bits of a file's pHash, nearest first, identical copies left out; the database finds candidates by banding with bit operations that work on SQLite and PostgreSQL, the exact distance is counted in Python) and `duplicates` (sets of identical files, most wasted space first, keyset-paged, by collection or only across collections, with a minimum size).
+- `server/app.py`: `GET /api/files/{id}/similar?distance=` and `GET /api/duplicates`. `web/openapi.json` and `src/api.generated.ts` regenerated.
+- `web/`: **Duplicates** screen (sets with how much keeping one would free, where each copy is, Open in Browse; collection and "only sets that span collections" in the URL); the lightbox lists **Look-alikes** beside a picture (a pressed one opens, even from a later page, through the linked-picture read); Duplicates in the menu.
+- Tests: `test_browse.py` (similar, no hash, duplicates and paging), `test_server.py`; web: `DuplicatesScreen.test.tsx`, look-alikes in `BrowseScreen.test.tsx`; stories and baselines for the new screen and the lightbox.
+
 ## 2026-11-29 (web app, step 2)
 
 **The web app's screens (branch `filecat-web`).** Jonathan: "make full use of strata react and create and update new components there as needed". The new components went to strata-react ([#425](https://github.com/jburnhams/strata-react/pull/425): `RangeSlider`, `Concealed`, `useRevealed`); this is the app on top of them.

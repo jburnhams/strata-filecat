@@ -27,7 +27,7 @@ describe('Browse', () => {
   it('lists every file with its name under the picture', async () => {
     openApp('/')
     expect(await screen.findByRole('button', { name: tile('IMG_0101.jpg') })).toBeInTheDocument()
-    expect(shown()).toBe(12)
+    expect(shown()).toBe(14)
     expect(screen.getByText('notes.txt')).toBeInTheDocument()
   })
 
@@ -54,7 +54,7 @@ describe('Browse', () => {
     const { user, router } = openApp('/')
     await screen.findByRole('button', { name: tile('IMG_0101.jpg') })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Collection' }), 'chat-export')
-    await waitFor(() => expect(shown()).toBe(3))
+    await waitFor(() => expect(shown()).toBe(4))
     expect(router.state.location.search).toBe('?collection=chat-export')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'video')
     expect(await screen.findByText('No files match')).toBeInTheDocument()
@@ -63,7 +63,7 @@ describe('Browse', () => {
     expect(shown()).toBe(1)
     await user.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'all')
     await user.type(screen.getByRole('searchbox', { name: 'Name contains' }), 'wa000')
-    await waitFor(() => expect(shown()).toBe(2))
+    await waitFor(() => expect(shown()).toBe(3))
     expect(router.state.location.search).toBe('?q=wa000')
   })
 
@@ -90,6 +90,23 @@ describe('Browse', () => {
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('One identical copy')).toBeInTheDocument()
     expect(within(dialog).getAllByText('IMG_0101.jpg', { exact: false }).length).toBeGreaterThan(0)
+  })
+
+  it('lists look-alikes beside a picture and opens one', async () => {
+    const { user, router } = openApp('/')
+    await user.click(await screen.findByRole('button', { name: tile('IMG_0101.jpg') }))
+    const dialog = await screen.findByRole('dialog')
+    const alikes = await within(dialog).findByRole('list', { name: 'Look-alike pictures' })
+    expect(within(alikes).getByText('3 bits apart')).toBeInTheDocument()
+    await user.click(within(alikes).getByRole('button', { name: tile('IMG_0103.jpg') }))
+    await waitFor(() => expect(router.state.location.search).toBe('?view=3'))
+  })
+
+  it('says when a picture has no look-alikes', async () => {
+    const { user } = openApp('/?view=2')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/No other picture is within 8 bits/)).toBeInTheDocument()
+    void user
   })
 
   it('does not open a lightbox for a file that is not a picture', async () => {
