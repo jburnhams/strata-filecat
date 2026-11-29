@@ -35,6 +35,9 @@ jobs:
         run: uv run --no-sync strata-check --fast
       - name: Unit tests with coverage
         run: uv run --no-sync pytest --cov --cov-report=term
+      - name: The web app's schema file matches the server (filecat openapi --check)
+        if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'
+        run: uv run --no-sync filecat openapi --check -o web/openapi.json
       - name: Migrations run from empty, match the models and downgrade (strata-db check)
         if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'
         run: uv run --no-sync strata-db check
@@ -46,3 +49,54 @@ jobs:
         run: |
           ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
           uv run --no-sync pytest --pg -q
+
+  # The web app (web/): the same checks every strata app's web job runs.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Lint (Oxfmt check, then Oxlint with type information, through Vite+)
+        run: npm run lint
+      - run: npm run typecheck
+      - name: Generated API types match web/openapi.json
+        run: npm run api-types:check
+      - name: Coverage gate (unit + jsdom component tests together, floors in web/coverage-floor.json)
+        run: npm run test:coverage:gate -- --coverage.reporter=text --coverage.reporter=json-summary
+      - name: Build
+        run: npm run build
+      - name: Build Storybook
+        run: npm run build-storybook
+
+  visual:
+    name: Visual regression (Storybook and the app's routes in Chromium, light and dark)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # The Chromium pinned by package.json's exact playwright version: the one the baselines are written in.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:visual
+      - name: Upload screenshots that differ
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-diffs
+          path: web/tests/visual/output/
+          if-no-files-found: ignore

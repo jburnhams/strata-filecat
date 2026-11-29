@@ -27,6 +27,18 @@ class NoThumbnail(Exception):
     """The file cannot be shown as a picture (not an image or video, or it cannot be decoded)."""
 
 
+def warm() -> None:
+    """Load Pillow's format plugins (and HEIF) once, before any request: Pillow loads them lazily on the first `open`, and
+    when several first requests run in worker threads at once that lazy load is not thread-safe (a KeyError from inside
+    Pillow, answered as a 404). The server calls this when it starts (`server.app.main`), so `filecat openapi` needs no Pillow."""
+    try:
+        from PIL import Image
+    except ImportError:  # no Pillow: thumbnails answer "no thumbnail" later; nothing to warm
+        return
+    Image.init()
+    _register_heif()
+
+
 def kind_of(path: str) -> str:
     p = path.lower()
     if p.endswith(VIDEO_EXTS):
@@ -119,7 +131,13 @@ def cached(cache_dir: str, file_id: int, path: str, size_name: str, blur: bool) 
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        os.replace(tmp, f)  # atomic: two requests for the same thumbnail never see a half-written file
+        try:
+            os.replace(tmp, f)  # atomic: two requests for the same thumbnail never see a half-written file
+        except (
+            PermissionError
+        ):  # Windows refuses to replace a file another request has open: theirs is the same picture
+            if not os.path.exists(f):
+                raise
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)

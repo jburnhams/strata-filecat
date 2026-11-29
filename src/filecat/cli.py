@@ -50,6 +50,14 @@ def build_parser():
     )
     x.add_argument("--host", default="127.0.0.1", help="listen address (default: this machine only; there is no login)")
     x.add_argument("--port", type=int, default=8372)
+    from strata_python import cli as shared  # `openapi`: the schema file the web app's types are generated from
+
+    def create_app():
+        from .server.app import create_app as create  # the server is imported only when this command runs
+
+        return create()
+
+    shared.add_openapi(sub, create_app)
     x = sub.add_parser("similar", help="byte-different images that look the same (pHash distance)")
     x.add_argument("--distance", type=int, default=6, help="max Hamming distance of 64 bits")
     x.add_argument("--across", action="store_true", help="only groups spanning more than one collection")
@@ -94,6 +102,8 @@ def build_parser():
 
 def main(argv=None):
     a = build_parser().parse_args(argv)
+    if getattr(a, "fn", None):  # a command from strata-python's shared set (`openapi`): needs no catalogue
+        return a.fn(a)
     c = connect()
     if a.cmd == "collection":
         if a.sub == "add":

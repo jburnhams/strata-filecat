@@ -127,3 +127,64 @@ def test_concurrent_requests_for_one_thumbnail_do_not_collide(tmp_path):
             ex.map(lambda _: thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False), range(16))
         )
     assert len({bytes(g) for g in got}) == 1
+
+
+def test_pillow_is_warmed_before_the_first_request(monkeypatch):
+    # Pillow's lazy plugin load is not thread-safe, so the server loads the formats at start-up (thumbs.warm).
+    from PIL import Image
+
+    called = []
+    monkeypatch.setattr(Image, "init", lambda: called.append("init"))
+    thumbs.warm()
+    assert called == ["init"]
+
+
+def test_the_engine_is_opened_once_however_many_first_requests_arrive_at_once(monkeypatch):
+    # Opening migrates the catalogue through Alembic's process-wide state: two at once failed with a KeyError (a 404 on thumbnails).
+    from concurrent.futures import ThreadPoolExecutor
+
+    from filecat.server.app import Catalogue
+
+    calls = []
+    monkeypatch.setattr(server, "open_engine", lambda: calls.append(1) or object())
+    cat = Catalogue()
+    with ThreadPoolExecutor(8) as ex:
+        engines = list(ex.map(lambda _: cat.engine(), range(16)))
+    assert len(calls) == 1 and len({id(e) for e in engines}) == 1
+
+
+def test_the_web_apps_schema_file_matches_the_server():
+    # web/openapi.json is what the web app's types are generated from: a route or model change must update it
+    # (`filecat openapi`), as CI's `filecat openapi --check` also demands.
+    import os
+
+    from strata_python import web
+
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "web", "openapi.json")
+    with open(path, encoding="utf-8") as f:  # universal newlines: a Windows checkout may have CRLF
+        assert f.read() == web.openapi_text(server.create_app())
+
+
+def test_serving_warms_pillow_and_schema_generation_does_not(monkeypatch):
+    # `filecat openapi` builds the app without Pillow being importable; only a server that will serve thumbnails warms it.
+    warmed = []
+    monkeypatch.setattr(thumbs, "warm", lambda: warmed.append(1))
+    server.create_app()
+    assert warmed == []
+    monkeypatch.setattr(server.web, "serve", lambda *a, **k: None)
+    server.main([])
+    assert warmed == [1]
+
+
+def test_a_thumbnail_another_request_just_wrote_is_not_an_error(tmp_path, monkeypatch):
+    # On Windows os.replace is refused (PermissionError) while another request has the target open; its copy is the same picture.
+    pic(tmp_path / "x.png", 3, (800, 600))
+    real = thumbs.os.replace
+
+    def refuse(src, dst):
+        real(src, dst)  # the other request's file is there ...
+        raise PermissionError("in use")  # ... and ours is refused
+
+    monkeypatch.setattr(thumbs.os, "replace", refuse)
+    data = thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False)
+    assert data and not [p for p in (tmp_path / "c").rglob("*.tmp")]

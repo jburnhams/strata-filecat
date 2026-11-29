@@ -26,4 +26,5 @@ SETTINGS = Settings(
         Setting("thumb_cache", default=_default_cache, normalise=absolute_path),
         Setting("sensitive_model", default=DEFAULT_MODEL, normalise=non_empty),
     ],
+    numbers=True,  # the threshold travels as a JSON number with its range, so the web app's slider has its limits
 )

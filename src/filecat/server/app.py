@@ -15,17 +15,19 @@ told otherwise, and shows pictures that may be sensitive, so put it behind your 
 """
 
 import os
+import threading
 from collections.abc import Iterator, Sequence
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel
+from sqlalchemy.engine import Engine
 from strata_python import web
 from strata_python.contracts import ApiModel, Page
 
 from filecat import __version__, browse, thumbs
 from filecat.appsettings import SETTINGS
-from filecat.db import Conn, connect
+from filecat.db import Conn, open_engine
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -86,12 +88,31 @@ def item(r: browse.Row, threshold: float) -> FileItem:
     )
 
 
-def catalogue() -> Iterator[Conn]:
-    c = connect()
-    try:
-        yield c
-    finally:
-        c.close()
+class Catalogue:
+    """The catalogue's engine for one app: opened and migrated once, on the first request that needs it (so `filecat
+    openapi` and a server nobody asks anything of never touch the database). Requests run in threads and a migration is
+    not thread-safe, so concurrent first requests wait for one opening; each request then takes a connection from the pool."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._engine: Engine | None = None
+
+    def engine(self) -> Engine:
+        with self._lock:
+            if self._engine is None:
+                self._engine = open_engine()
+            return self._engine
+
+    def conn(self) -> Iterator[Conn]:
+        c = Conn(self.engine(), shared=True)  # closing it returns the connection to the pool, not the engine
+        try:
+            yield c
+        finally:
+            c.close()
+
+
+def catalogue(request: Request) -> Iterator[Conn]:
+    yield from request.app.state.catalogue.conn()  # one per app (set in create_app), so apps with their own catalogues stay apart
 
 
 Db = Annotated[Conn, Depends(catalogue)]
@@ -110,6 +131,7 @@ class FileQuery(BaseModel):
 
 def create_app() -> FastAPI:
     app = web.base_app("filecat", __version__, SETTINGS, commit=COMMIT)
+    app.state.catalogue = Catalogue()
     web.add_error_handlers(app)  # a ValueError is a 400 answer, a KeyError a 404
     web.add_system(
         app,
@@ -183,4 +205,5 @@ def create_app() -> FastAPI:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    thumbs.warm()  # Pillow's formats load once, before the first request's threads (see thumbs.warm)
     web.serve(create_app(), argv, default_port=8372, banner="filecat web app (read-only)")

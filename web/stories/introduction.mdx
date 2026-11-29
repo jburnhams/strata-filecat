@@ -1,0 +1,19 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Introduction" />
+
+# filecat
+
+The web app of [strata-filecat](https://github.com/jburnhams/strata-filecat), built on
+[strata-react](https://github.com/jburnhams/strata-react). Each story is a whole screen, opened through the app's own
+route tree at a URL, with the server put into one state by MSW (the same handlers the jsdom tests and the visual suite
+use). Use the toolbar to switch between light and dark.
+
+- **Browse**: `useInfiniteLoad` over a cursor API → `InfiniteList` as a grid, filters held in the URL (`NativeSelect
+param=`, `RangeSlider`), `Concealed` for pictures the server has blurred as sensitive, `Lightbox` with the file's facts
+  beside it.
+- **System**: strata-react's `SystemPanel` over the server's shared `/api/system`.
+- **Settings**: `Tabs` with the tab in the URL, a form started from the server's values, `ColorSchemeChoice`.
+
+Every story is screenshotted in Chromium, light and dark, and compared with a committed baseline in CI
+(`npm run test:visual`). Stories tagged `no-visual` need a click to reach their state.

@@ -1,0 +1,5 @@
+/* The app's stylesheet: Tailwind, then Strata's token contract with its default look (palette, status roles, faces,
+   radii). filecat is a utility for browsing a catalogue, not a product with a subject of its own, so it takes the
+   default look as it is; anything it needs to differ would go in a theme.css imported after strata.css, with the reason. */
+@import "tailwindcss";
+@import "strata-react/strata.css";
