@@ -45,6 +45,11 @@ def build_parser():
     x.add_argument("--collection")
     x.add_argument("--model", default=sensitive.DEFAULT_MODEL, help="the service's model key for the nsfw role")
     x.add_argument("--stop-when", help='shell command; scoring stops while it succeeds (e.g. "pgrep -f bsdtar")')
+    x = sub.add_parser(
+        "serve", help="the web app: browse and filter the catalogue (read-only; pip install 'strata-filecat[visual]')"
+    )
+    x.add_argument("--host", default="127.0.0.1", help="listen address (default: this machine only; there is no login)")
+    x.add_argument("--port", type=int, default=8372)
     x = sub.add_parser("similar", help="byte-different images that look the same (pHash distance)")
     x.add_argument("--distance", type=int, default=6, help="max Hamming distance of 64 bits")
     x.add_argument("--across", action="store_true", help="only groups spanning more than one collection")
@@ -109,6 +114,13 @@ def main(argv=None):
         core.hash_pending(c, a.seconds, a.collection, a.stop_when)
     elif a.cmd == "visual-hash":
         visual.hash_pending(c, a.seconds, a.collection, workers=a.workers)
+    elif a.cmd == "serve":
+        try:
+            from .server import app as server_app
+        except ImportError:
+            sys.exit("the web app needs Pillow: pip install 'strata-filecat[visual]'")
+        c.close()  # each request opens its own connection
+        server_app.main(["--host", a.host, "--port", str(a.port)])
     elif a.cmd == "sensitive":
         sensitive.score_pending(c, a.seconds, a.collection, model=a.model, stop_when=a.stop_when)
     elif a.cmd == "similar":
