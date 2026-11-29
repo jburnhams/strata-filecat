@@ -240,14 +240,20 @@ def similar(
         c.commit()
         return []
     h, sha = own[0], own[1]
-    nb = max_dist + 1
-    width = -(-64 // nb)
-    mask = (1 << width) - 1
-    bands = " OR ".join(f"((v.hash >> {b * width}) & {mask})=?" for b in range(nb))
+    if (
+        max_dist == 0
+    ):  # one band would be 64 bits wide, a mask too big for a signed SQL integer: compare the hash itself
+        bands, band_params = "v.hash=?", [h]
+    else:
+        nb = max_dist + 1
+        width = -(-64 // nb)
+        mask = (1 << width) - 1
+        bands = " OR ".join(f"((v.hash >> {b * width}) & {mask})=?" for b in range(nb))
+        band_params = [(h >> (b * width)) & mask for b in range(nb)]
     cand = c.execute(
         f"SELECT f.id,v.hash FROM files f JOIN visual_hashes v ON v.file_id=f.id "
         f"WHERE f.current=1 AND f.state='ok' AND v.algo='{ALGO}' AND v.state='ok' AND f.id<>? AND ({bands})",
-        (file_id, *[(h >> (b * width)) & mask for b in range(nb)]),
+        (file_id, *band_params),
     ).fetchall()
     found = sorted(
         ((fid, d) for fid, oh in cand if (d := ((h ^ oh) & 0xFFFFFFFFFFFFFFFF).bit_count()) <= max_dist),
@@ -306,9 +312,12 @@ def duplicates(
     ).fetchall()
     groups: list[DupGroup] = []
     for sha, n, size in rows[:limit]:
+        # the copies in the same scope as the count: with a collection chosen, that collection's own
         files = c.execute(
-            f"SELECT {COLS} {FROM} WHERE f.current=1 AND f.state='ok' AND f.sha256=? ORDER BY c.name, f.root, f.path LIMIT ?",
-            (model, bytes(sha), show),
+            f"SELECT {COLS} {FROM} WHERE f.current=1 AND f.state='ok' AND f.sha256=?"
+            + (" AND c.name=?" if collection else "")
+            + " ORDER BY c.name, f.root, f.path LIMIT ?",
+            (model, bytes(sha), *([collection] if collection else []), show),
         ).fetchall()
         groups.append(DupGroup(bytes(sha).hex(), int(size), int(n), (int(n) - 1) * int(size), [_row(r) for r in files]))
     c.commit()

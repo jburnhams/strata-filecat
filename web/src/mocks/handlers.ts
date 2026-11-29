@@ -106,12 +106,12 @@ export const handlers = [
   http.get(at(paths.similar), ({ params }) => {
     const id = Number(params.id)
     if (!mock.files.some(f => f.id === id)) return refused('no such file', 404)
-    // only the first file has look-alikes: two other pictures a few bits away
+    // only the first file has look-alikes: two other pictures a few bits away, the second sensitive
     const near =
       id === 1
         ? [
             [3, 3],
-            [8, 6],
+            [4, 6],
           ]
         : []
     return HttpResponse.json(near.flatMap(([n, distance]) => mock.files.filter(f => f.id === n).map(file => ({ file, distance }))))

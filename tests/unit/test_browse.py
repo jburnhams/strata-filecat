@@ -150,3 +150,41 @@ def test_duplicate_groups_most_wasteful_first_and_paged(db, tree):
     assert [g.copies for g in browse.duplicates(db, collection="c")[0]] == [3, 2]
     with pytest.raises(ValueError, match="bad cursor"):
         browse.duplicates(db, after="zz")
+
+
+def test_distance_zero_finds_only_the_same_hash_even_for_a_negative_hash(db, tree):
+    # a hash with the top bit set is a negative BIGINT; a 64-bit unsigned mask would overflow SQLite's integer
+    catalogue(
+        db,
+        tree,
+        {
+            "a.png": lambda p: pic(p, 1, (400, 300)),
+            "a2.png": lambda p: pic(p, 1, (400, 300)),
+            "b.png": lambda p: pic(p, 2),
+        },
+    )
+    core.hash_pending(db, 30)
+    visual.hash_pending(db, 30, workers=1)
+    db.execute(
+        "UPDATE visual_hashes SET hash=-5 WHERE file_id IN (SELECT id FROM files WHERE path IN ('a.png','b.png'))"
+    )
+    db.commit()
+    ids = {r.path: r.id for r in browse.list_files(db, browse.Filters())[0]}
+    assert [(r.path, d) for r, d in browse.similar(db, ids["a.png"], max_dist=0)] == [("b.png", 0)]
+
+
+def test_a_collections_duplicate_set_lists_that_collections_copies(db, tree):
+    from filecat import core as c
+
+    same = lambda p: p.write_bytes(b"q" * 3000)  # noqa: E731
+    catalogue(db, tree, {"x1.bin": same, "x2.bin": same}, "alpha")
+    root = tree("beta", {})
+    root.mkdir(exist_ok=True)
+    (root / "y.bin").write_bytes(b"q" * 3000)
+    c.add_collection(db, "beta", roots=[f"r={root}"])
+    c.scan_root(db, c.coll(db, "beta"), "r", str(root))
+    core.hash_pending(db, 30)
+    (g,), _ = browse.duplicates(db, collection="alpha")
+    assert g.copies == 2 and sorted(f.path for f in g.files) == ["x1.bin", "x2.bin"]
+    (g,), _ = browse.duplicates(db)
+    assert g.copies == 3 and {f.collection for f in g.files} == {"alpha", "beta"}

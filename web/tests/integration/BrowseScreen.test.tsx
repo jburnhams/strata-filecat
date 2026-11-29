@@ -67,6 +67,13 @@ describe('Browse', () => {
     expect(router.state.location.search).toBe('?q=wa000')
   })
 
+  it('does not submit the filter form on Enter, the filters apply as they change', async () => {
+    const { user, router } = openApp('/')
+    await screen.findByRole('button', { name: tile('IMG_0101.jpg') })
+    await user.type(screen.getByRole('searchbox', { name: 'Name contains' }), 'wa{Enter}')
+    expect(router.state.location.search).toBe('?q=wa')
+  })
+
   it('opens from a link already filtered and sorted', async () => {
     openApp('/?sort=sensitive&score=0.9-1')
     await screen.findByRole('button', { name: tile('WA0002.jpg', 'chat-export') })
@@ -98,6 +105,9 @@ describe('Browse', () => {
     const dialog = await screen.findByRole('dialog')
     const alikes = await within(dialog).findByRole('list', { name: 'Look-alike pictures' })
     expect(within(alikes).getByText('3 bits apart')).toBeInTheDocument()
+    // a sensitive look-alike is covered like any other sensitive picture, and shown on request
+    await user.click(await within(alikes).findByRole('button', { name: 'Show IMG_0104.heic' }))
+    expect(within(alikes).getByRole('button', { name: 'Hide IMG_0104.heic' })).toBeInTheDocument()
     await user.click(within(alikes).getByRole('button', { name: tile('IMG_0103.jpg') }))
     await waitFor(() => expect(router.state.location.search).toBe('?view=3'))
   })

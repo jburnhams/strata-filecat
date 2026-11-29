@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { HttpResponse, http } from 'msw'
 import { duplicatesEmpty, duplicatesError } from '../../src/mocks/handlers'
 import { openApp, screen, waitFor, within } from '../utils/render'
 import { server } from '../utils/server'
@@ -45,5 +46,50 @@ describe('Duplicates', () => {
     server.use(duplicatesError)
     openApp('/duplicates')
     expect(await screen.findByRole('alert')).toHaveTextContent('The server could not answer (500)')
+  })
+  it('draws a set of files that are not pictures with a plain tile, and says how many more copies there are', async () => {
+    const file = (id: number) => ({
+      id,
+      collection: 'docs',
+      root: 'main',
+      path: `notes/${id}.txt`,
+      name: `${id}.txt`,
+      size: 1_000,
+      sha256: 'b'.repeat(64),
+      mtime: null,
+      kind: 'other' as const,
+      sensitive: null,
+      blurred: false,
+      frames: null,
+      phash: null,
+      width: null,
+      height: null,
+    })
+    const files = [1, 2, 3, 4, 5, 6].map(file)
+    server.use(
+      http.get('*/api/duplicates', () =>
+        HttpResponse.json({
+          items: [
+            { sha256: 'b'.repeat(64), size: 1_000, copies: 8, wasted: 7_000, files },
+            {
+              sha256: 'c'.repeat(64),
+              size: 900,
+              copies: 2,
+              wasted: 900,
+              files: [{ ...file(9), kind: 'image' as const, name: 'p.jpg', path: 'p.jpg', sensitive: 0.9, blurred: true }],
+            },
+          ],
+          next: null,
+          total: null,
+        }),
+      ),
+    )
+    const { user } = openApp('/duplicates')
+    const where = (await screen.findAllByRole('list', { name: 'Where the copies are' }))[0]
+    expect(within(where).getByText('and 2 more copies')).toBeInTheDocument()
+    expect(within(where).queryByRole('link', { name: /Open 1\.txt/ })).toBeNull() // a text file has no picture to open in Browse
+    // a sensitive picture leading a set is covered, and shown on request
+    await user.click(screen.getByRole('button', { name: 'Show p.jpg' }))
+    expect(screen.getByRole('button', { name: 'Hide p.jpg' })).toBeInTheDocument()
   })
 })
