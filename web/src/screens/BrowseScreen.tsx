@@ -113,7 +113,12 @@ function Tile({
     <div className="grid gap-1">
       {visual ? (
         <Concealed concealed={file.blurred} reason={score ?? 'Sensitive'} label={file.name} revealed={revealed} onRevealedChange={onReveal}>
-          <button type="button" onClick={onOpen} aria-label={`Open ${file.name}`} className="block w-full cursor-pointer">
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={`Open ${file.name} from ${file.collection}`}
+            className="block w-full cursor-pointer"
+          >
             <Thumbnail src={thumbUrl(file.id, 'small', file.blurred && revealed)} alt={file.name} missing="No picture" aspect="4/3">
               {file.kind === 'video' && (
                 <span className="absolute top-1 left-1 rounded-control bg-background/85 p-1">
@@ -127,7 +132,7 @@ function Tile({
         <button
           type="button"
           onClick={onOpen}
-          aria-label={`Open ${file.name}`}
+          aria-label={`Open ${file.name} from ${file.collection}`}
           className="grid aspect-[4/3] w-full cursor-pointer place-items-center rounded-surface border border-border bg-muted"
         >
           <FileIcon aria-hidden className="size-8 text-muted-foreground" />
@@ -178,7 +183,11 @@ function Filtering({ collections }: { collections: Collection[] }) {
           ))}
         </NativeSelect>
       </Field>
-      <Field label="Sensitive score" hint={filters.score ? undefined : 'Any score, including files not scored yet.'}>
+      <Field
+        className="sm:col-span-2 lg:col-span-4"
+        label="Sensitive score"
+        hint={filters.score ? undefined : 'Any score, including files not scored yet.'}
+      >
         <RangeSlider
           value={range}
           onChange={setDrag}
@@ -232,7 +241,7 @@ export function BrowseScreen() {
         empty={<EmptyState title="No collections">Add a collection with filecat collection add, then scan it.</EmptyState>}
       >
         {list => (
-          <>
+          <div className="grid gap-5">
             <Filtering collections={list} />
             <Switch
               label="Show sensitive pictures"
@@ -240,7 +249,7 @@ export function BrowseScreen() {
               on={reveal.all}
               onChange={reveal.setAll}
             />
-          </>
+          </div>
         )}
       </DataView>
       <InfiniteList

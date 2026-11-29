@@ -151,3 +151,15 @@ def test_the_engine_is_opened_once_however_many_first_requests_arrive_at_once(mo
     with ThreadPoolExecutor(8) as ex:
         engines = list(ex.map(lambda _: cat.engine(), range(16)))
     assert len(calls) == 1 and len({id(e) for e in engines}) == 1
+
+
+def test_the_web_apps_schema_file_matches_the_server():
+    # web/openapi.json is what the web app's types are generated from: a route or model change must update it
+    # (`filecat openapi`), as CI's `filecat openapi --check` also demands.
+    import os
+
+    from strata_python import web
+
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "web", "openapi.json")
+    with open(path, encoding="utf-8", newline="") as f:
+        assert f.read() == web.openapi_text(server.create_app())

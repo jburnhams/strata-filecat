@@ -2,6 +2,17 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-29 (web app, step 2)
+
+**The web app's screens (branch `filecat-web`).** Jonathan: "make full use of strata react and create and update new components there as needed". The new components went to strata-react ([#425](https://github.com/jburnhams/strata-react/pull/425): `RangeSlider`, `Concealed`, `useRevealed`); this is the app on top of them.
+
+- `web/` **new**: the React app, in python-app-template's shape (Vite, Tailwind, strata-react's default look, MSW mock server shared by tests, stories and the visual suite, Storybook, strata-visual baselines, coverage floors, generated API types). Screens: **Browse** (infinite grid of the catalogue; collection, kind, name, sensitive-score range and sort held in the URL; sensitive pictures arrive blurred from the server and are covered with their reason and a Show button, or all at once with a switch; the lightbox shows the file's facts and identical copies, `?view=` in the URL), **System** (`SystemPanel`), **Settings** (blur threshold, score model, colour scheme).
+- `cli.py`: `filecat openapi [-o PATH] [--check]` (strata-python's shared command) writes `web/openapi.json`; `server/app.py`: settings numbers on, so the threshold travels as a number with its range.
+- `db.py`: `open_engine()` (migrated once) and `Conn(engine, shared=True)`; `server/app.py` keeps one engine per app and takes a connection per request. Found by trying the app: the first thumbnails requested together each opened and migrated the catalogue through Alembic's process-wide state, and a KeyError came back as a 404.
+- `thumbs.warm()`: Pillow's plugins load once at start, not on the first threads' first `open`.
+- CI: `web` and `visual` jobs in `unit.yml`; `filecat openapi --check`. Tests: `test_server.py` (the schema file matches, one engine under threads), web `tests/` (22).
+- Not yet: look-alike (pHash) and duplicate views.
+
 ## 2026-11-28 (web app, step 1)
 
 **`filecat serve`: the web app's read-only API (branch `filecat-app`).** Asked for: a UI to search, browse and filter files and images, by collection, pHash and sensitive score, built like python-app-template. This is the backend step; the React screens and the similar/duplicates views follow in their own PRs.
