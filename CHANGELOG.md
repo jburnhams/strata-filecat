@@ -14,6 +14,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 - `pyproject.toml`: `strata-python[db]>=0.2.28,<0.3`. `uv.lock`: strata-python 0.2.29.
 - `AGENTS.md`, `README.md`: pictures by signed link; no route reads the catalogue per picture.
 
+## 2026-11-29 (models service restarts mid-run)
+
+**A scoring run ends cleanly when the strata-models service stops answering, instead of failing.** Found by the first test of the nightly unit: the service was restarted during the run, the run died with a traceback and `OnFailure` alerted. Scores already stored stay (they are written per batch); `sensitive.py` raises `ServiceDown` from the service scorer, `score_pending` prints "stopped early" and returns, and the next run carries on. A service that is down when the run starts is still `sys.exit`, which the unit's `ExecCondition` avoids.
+
 ## 2026-11-29 (video frames)
 
 **A video frame ffmpeg did not write no longer stops the scoring run.** Found by the first nightly run over the whole catalogue: ffmpeg exits 0 and writes nothing when a seek lands past the end of a short stream, and `video_frames` then failed on the missing file. `sensitive.py` skips that frame (the others are still scored); `test_sensitive.py` covers it.
