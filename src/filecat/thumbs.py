@@ -27,6 +27,16 @@ class NoThumbnail(Exception):
     """The file cannot be shown as a picture (not an image or video, or it cannot be decoded)."""
 
 
+def warm() -> None:
+    """Load Pillow's format plugins (and HEIF) once, before any request: Pillow loads them lazily on the first `open`, and
+    when several first requests run in worker threads at once that lazy load is not thread-safe (a KeyError from inside
+    Pillow, answered as a 404). The server calls this at start-up."""
+    from PIL import Image
+
+    Image.init()
+    _register_heif()
+
+
 def kind_of(path: str) -> str:
     p = path.lower()
     if p.endswith(VIDEO_EXTS):

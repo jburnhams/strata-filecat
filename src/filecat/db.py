@@ -69,8 +69,11 @@ def _named(sql, params):
 class Conn:
     """A sqlite3.Connection look-alike over one SQLAlchemy connection."""
 
-    def __init__(s, engine):
+    def __init__(s, engine, shared=False):
+        """`shared`: the engine belongs to someone else (the web server keeps one for all its requests), so `close`
+        returns this connection to its pool and leaves the engine alone."""
         s.engine = engine
+        s.shared = shared
         s.dialect = engine.dialect.name
         s.conn = engine.connect()
 
@@ -95,7 +98,8 @@ class Conn:
 
     def close(s):
         s.conn.close()
-        s.engine.dispose()
+        if not s.shared:
+            s.engine.dispose()
 
     def __enter__(s):
         return s
@@ -143,6 +147,12 @@ def _adopt_pre_alembic(engine):
 
 def connect(path=None):
     """The catalogue, migrated to the newest schema. `path` (tests): a SQLite path or a URL."""
+    return Conn(open_engine(path))
+
+
+def open_engine(path=None):
+    """The catalogue's engine, migrated to the newest schema: one for a whole process that serves many requests (the web
+    app). Migrating changes Alembic's process-wide state, so it must happen once, never in concurrent requests."""
     from .models import Base
 
     url = db_url() if path is None else (path if "://" in path else "sqlite:///" + os.path.abspath(path))
@@ -162,4 +172,4 @@ def connect(path=None):
 
     _adopt_pre_alembic(engine)
     strata_db.upgrade(engine, MIGRATIONS, Base.metadata, owner_role=SCHEMA, schema=SCHEMA)
-    return Conn(engine)
+    return engine

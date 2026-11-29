@@ -9,3 +9,12 @@ __pycache__/
 .coverage
 coverage.xml
 htmlcov/
+
+# web app (web/)
+node_modules/
+src/filecat/server/static/
+web/storybook-static/
+web/dist-visual/
+web/coverage/
+web/tests/visual/output/
+web/.vitest/
