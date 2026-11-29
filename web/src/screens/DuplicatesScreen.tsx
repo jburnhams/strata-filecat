@@ -52,12 +52,7 @@ function Group({ g, reveal }: { g: DuplicateGroup; reveal: ReturnType<typeof use
           revealed={reveal.isRevealed(key)}
           onRevealedChange={v => reveal.set(key, v)}
         >
-          <Thumbnail
-            src={thumbUrl(first.id, 'small', first.blurred && reveal.isRevealed(key))}
-            alt={first.name}
-            missing="No picture"
-            aspect="4/3"
-          />
+          <Thumbnail src={thumbUrl(first, 'small', reveal.isRevealed(key))} alt={first.name} missing="No picture" aspect="4/3" />
         </Concealed>
       ) : (
         <div className="grid aspect-[4/3] place-items-center rounded-surface bg-muted" aria-hidden>

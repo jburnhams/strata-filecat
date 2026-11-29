@@ -185,6 +185,28 @@
       ],
       "title": "Phash"
      },
+     "preview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview"
+     },
+     "preview_revealed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Revealed"
+     },
      "root": {
       "title": "Root",
       "type": "string"
@@ -215,6 +237,28 @@
       "title": "Size",
       "type": "integer"
      },
+     "thumb": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thumb"
+     },
+     "thumb_revealed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thumb Revealed"
+     },
      "width": {
       "anyOf": [
        {
@@ -239,6 +283,10 @@
      "kind",
      "sensitive",
      "blurred",
+     "thumb",
+     "preview",
+     "thumb_revealed",
+     "preview_revealed",
      "frames",
      "phash",
      "width",
@@ -997,78 +1045,6 @@
      }
     },
     "summary": "Get Similar"
-   }
-  },
-  "/api/files/{file_id}/thumb": {
-   "get": {
-    "operationId": "get_thumb_api_files__file_id__thumb_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "file_id",
-      "required": true,
-      "schema": {
-       "title": "File Id",
-       "type": "integer"
-      }
-     },
-     {
-      "in": "query",
-      "name": "size",
-      "required": false,
-      "schema": {
-       "default": "small",
-       "enum": [
-        "small",
-        "large"
-       ],
-       "title": "Size",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "reveal",
-      "required": false,
-      "schema": {
-       "default": false,
-       "title": "Reveal",
-       "type": "boolean"
-      }
-     },
-     {
-      "in": "header",
-      "name": "if-none-match",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "If-None-Match"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Get Thumb"
    }
   },
   "/api/health": {

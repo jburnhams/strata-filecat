@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { filesQuery, thumbUrl } from '../../src/api'
+import { initialFiles, links } from '../../src/mocks/fixtures'
 import { parseScore } from '../../src/screens/BrowseScreen'
 
 describe('score range in the URL', () => {
@@ -34,8 +35,15 @@ describe('the query a set of filters makes', () => {
 })
 
 describe('thumbnail addresses', () => {
-  it('ask for the real picture only when it is revealed', () => {
-    expect(thumbUrl(7, 'small', false)).toMatch(/\/api\/files\/7\/thumb\?size=small$/)
-    expect(thumbUrl(7, 'large', true)).toMatch(/size=large&reveal=true$/)
+  const base = initialFiles[0]!
+  const sensitive = { ...base, id: 7, blurred: true, ...links({ id: 7, kind: 'image', blurred: true }) }
+  const plain = { ...base, id: 8, blurred: false, ...links({ id: 8, kind: 'image', blurred: false }) }
+  it('use the clear link only when a blurred picture is revealed', () => {
+    expect(thumbUrl(sensitive, 'small', false)).toMatch(/\/api\/thumbs\/sig\/0\/7-small-b\.jpg$/)
+    expect(thumbUrl(sensitive, 'large', true)).toMatch(/\/7-large-r\.jpg$/)
+    expect(thumbUrl(plain, 'small', true)).toMatch(/\/8-small-r\.jpg$/)
+  })
+  it('give no address for a file with no picture', () => {
+    expect(thumbUrl({ ...base, kind: 'other', ...links({ id: 9, kind: 'other', blurred: false }) }, 'small', false)).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 
 [[package]]
@@ -1167,7 +1167,7 @@ dev = [
 requires-dist = [
     { name = "pillow", marker = "extra == 'visual'", specifier = ">=10" },
     { name = "pillow-heif", marker = "extra == 'visual'", specifier = ">=0.18" },
-    { name = "strata-python", extras = ["db"], specifier = ">=0.2.27,<0.3" },
+    { name = "strata-python", extras = ["db"], specifier = ">=0.2.28,<0.3" },
 ]
 provides-extras = ["visual"]
 
@@ -1181,7 +1181,7 @@ dev = [
 
 [[package]]
 name = "strata-python"
-version = "0.2.27"
+version = "0.2.29"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastapi" },
@@ -1190,9 +1190,9 @@ dependencies = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/56/01/bcf06ed9a2974e805189bb24411a4936bf1fa6140f90c7cf5b2eb18098bc/strata_python-0.2.27.tar.gz", hash = "sha256:4d74d6ab5406bffb4199b0457c0810fc119b896592984d51edcb11fa8f9c3a44", size = 341022, upload-time = "2026-11-28T14:15:43.299Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/86/1a898e0cd86312f5acdc19b17e50f9ce5c19a2e4c9f489936c5c1ebd8b9e/strata_python-0.2.29.tar.gz", hash = "sha256:777152896c4a03f32751e7003068455bec26368057b4a6f86f235de948e51d5d", size = 353959, upload-time = "2026-11-28T21:20:04.795Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/07/f657d1dd9f1828685d9f4dcfe419eb57345b61b16054005dd2cc46224602/strata_python-0.2.27-py3-none-any.whl", hash = "sha256:3bff7dd92000a1e04aa3b132cd21e576bb8716d92210a14c15b3babc770f5943", size = 239440, upload-time = "2026-11-28T14:15:41.818Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/17/d3674979893f3940c3033ec5e0a63ec7ed86770a3f792df5cd27259925c6/strata_python-0.2.29-py3-none-any.whl", hash = "sha256:e0f192bd1fcc16116cce702479eb57adae94558c6510250183707c441c2a2577", size = 247334, upload-time = "2026-11-28T21:20:03.349Z" },
 ]
 
 [package.optional-dependencies]

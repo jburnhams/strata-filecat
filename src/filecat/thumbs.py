@@ -4,7 +4,8 @@ A picture whose sensitive score is at or above the threshold is served *blurred*
 that is decided here on the server, so an <img> URL pasted somewhere never shows more than the page would. The blur is
 a shrink to a handful of pixels and back up: no detail survives, unlike a light Gaussian blur. Blurred and revealed
 versions are cached apart. The cache key is the file row id (a changed file is a new row), the size and the variant,
-so nothing in the cache needs invalidating.
+so nothing in the cache needs invalidating. The server hands out a signed link per cache path and serves it from disk
+(strata_python.links); a missing one is made by `render` and kept atomically there.
 
 Pictures come from Pillow (HEIC/AVIF with pillow-heif when installed); a video gives one frame, cut with ffmpeg at 30 % of
 its duration, like the sensitive scorer's frames. Anything else has no thumbnail (the caller answers 404).
@@ -12,6 +13,7 @@ its duration, like the sensitive scorer's frames. Anything else has no thumbnail
 
 import io
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -116,29 +118,17 @@ def render(path: str, size: int, blur: bool) -> bytes:
         raise NoThumbnail(f"cannot decode: {type(e).__name__}") from e
 
 
-def cached(cache_dir: str, file_id: int, path: str, size_name: str, blur: bool) -> bytes:
-    """The thumbnail from the cache, made (and kept) when it is not there yet."""
-    size = SIZES[size_name]
-    f = os.path.join(cache_dir, str(file_id // 1000), f"{file_id}-{size_name}-{'b' if blur else 'r'}.jpg")
-    try:
-        with open(f, "rb") as fh:
-            return fh.read()
-    except OSError:
-        pass
-    data = render(path, size, blur)
-    os.makedirs(os.path.dirname(f), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(f), suffix=".tmp")  # unique per call: requests run in threads
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        try:
-            os.replace(tmp, f)  # atomic: two requests for the same thumbnail never see a half-written file
-        except (
-            PermissionError
-        ):  # Windows refuses to replace a file another request has open: theirs is the same picture
-            if not os.path.exists(f):
-                raise
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-    return data
+def cache_path(file_id: int, size_name: str, blur: bool) -> str:
+    """Where a thumbnail lives in the cache, relative and with `/`: also the path its signed link names."""
+    return f"{file_id // 1000}/{file_id}-{size_name}-{'b' if blur else 'r'}.jpg"
+
+
+_CACHED = re.compile(r"(\d+)/(\d+)-(small|large)-([br])\.jpg")
+
+
+def parse_cache_path(path: str) -> tuple[int, str, bool] | None:
+    """(file id, size name, blurred) of a cache path, or None when it is not one."""
+    m = _CACHED.fullmatch(path)
+    if m is None or int(m[1]) != int(m[2]) // 1000:
+        return None
+    return int(m[2]), m[3], m[4] == "b"
