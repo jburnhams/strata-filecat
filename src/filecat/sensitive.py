@@ -100,7 +100,9 @@ def video_frames(path, out_dir, fractions=FRAMES):
             )
         except (subprocess.SubprocessError, OSError):
             continue
-        if os.path.getsize(out) > 0:
+        if (
+            os.path.exists(out) and os.path.getsize(out) > 0
+        ):  # ffmpeg can exit 0 and write nothing (a seek past a short stream)
             got.append(out)
     return got
 

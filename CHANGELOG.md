@@ -14,6 +14,10 @@ Newest first, grouped by day. One entry per change, in the same commit or PR as 
 - `pyproject.toml`: `strata-python[db]>=0.2.28,<0.3`. `uv.lock`: strata-python 0.2.29.
 - `AGENTS.md`, `README.md`: pictures by signed link; no route reads the catalogue per picture.
 
+## 2026-11-29 (video frames)
+
+**A video frame ffmpeg did not write no longer stops the scoring run.** Found by the first nightly run over the whole catalogue: ffmpeg exits 0 and writes nothing when a seek lands past the end of a short stream, and `video_frames` then failed on the missing file. `sensitive.py` skips that frame (the others are still scored); `test_sensitive.py` covers it.
+
 ## 2026-11-29 (web app, step 3)
 
 **Look-alikes and duplicates (branch `filecat-similar`).** The pHash and SHA-256 work, in the web app.
