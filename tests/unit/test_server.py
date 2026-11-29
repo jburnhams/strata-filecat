@@ -54,15 +54,46 @@ def dims(resp):
     return Image.open(io.BytesIO(resp.content)).size
 
 
-def test_sensitive_thumbnails_are_blurred_unless_revealed(client):
+def test_sensitive_thumbnails_are_blurred_and_the_clear_link_comes_only_with_a_blurred_one(client):
     a, b = ids(client)["a_90.png"], ids(client)["b_05.png"]
-    blurred = client.get(f"/api/files/{a['id']}/thumb")
-    revealed = client.get(f"/api/files/{a['id']}/thumb", params={"reveal": "true"})
+    blurred, revealed = client.get(a["thumb"]), client.get(a["thumb_revealed"])
     assert blurred.status_code == revealed.status_code == 200 and blurred.headers["content-type"] == "image/jpeg"
     assert blurred.content != revealed.content
-    plain = client.get(f"/api/files/{b['id']}/thumb")
-    assert plain.content == client.get(f"/api/files/{b['id']}/thumb", params={"reveal": "true"}).content
-    assert max(dims(client.get(f"/api/files/{b['id']}/thumb", params={"size": "large"}))) <= 1600
+    assert a["thumb"].endswith("-small-b.jpg") and a["preview"].endswith("-large-b.jpg")
+    assert b["thumb"].endswith("-small-r.jpg") and b["thumb_revealed"] is None and b["preview_revealed"] is None
+    assert max(dims(client.get(b["preview"]))) <= 1600 and max(dims(client.get(b["thumb"]))) <= 320
+    assert blurred.headers["cache-control"].endswith("immutable")  # a link names its picture for good
+
+
+def test_pictures_are_served_without_the_database(client, monkeypatch):
+    from sqlalchemy.engine import Connection
+
+    listed = list(ids(client).values())
+    for f in listed:  # first fetch: made from the file, which asks where it is once
+        for k in ("thumb", "preview", "thumb_revealed", "preview_revealed"):
+            if f[k]:
+                assert client.get(f[k]).status_code == 200
+
+    def refuse(*_a, **_k):
+        raise AssertionError("a picture request asked the database")
+
+    with monkeypatch.context() as m:  # undone here, before the test database is dropped (on Postgres that runs SQL)
+        m.setattr(Connection, "execute", refuse)
+        for f in listed:
+            for k in ("thumb", "preview", "thumb_revealed", "preview_revealed"):
+                if f[k]:
+                    assert client.get(f[k]).status_code == 200
+
+
+def test_links_cannot_be_made_up(client):
+    a = ids(client)["a_90.png"]
+    sig, path = a["thumb"].removeprefix("/api/thumbs/").split("/", 1)
+    revealed = path.replace("-small-b", "-small-r")
+    assert (
+        client.get(f"/api/thumbs/{sig}/{revealed}").status_code == 404
+    )  # the blurred link's signature reveals nothing
+    assert client.get(f"/api/thumbs/{sig}x/{path}").status_code == 404
+    assert client.get(f"/api/thumbs/{sig}/../{path}").status_code == 404
 
 
 def test_a_threshold_change_applies_at_once(client, monkeypatch):
@@ -70,9 +101,9 @@ def test_a_threshold_change_applies_at_once(client, monkeypatch):
     assert ids(client)["a_90.png"]["blurred"] is False
 
 
-def test_things_without_a_picture_have_no_thumbnail(client, tmp_path):
+def test_things_without_a_picture_have_no_thumbnail(client):
     n = ids(client)["notes.txt"]
-    assert client.get(f"/api/files/{n['id']}/thumb").status_code == 404
+    assert n["thumb"] is None and n["preview"] is None
 
 
 def test_thumbnail_rendering(tmp_path):
@@ -89,8 +120,11 @@ def test_thumbnail_rendering(tmp_path):
     assert (
         thumbs.kind_of("a/B.MP4") == "video" and thumbs.kind_of("a.HEIC") == "image" and thumbs.kind_of("a") == "other"
     )
-    c = thumbs.cached(str(tmp_path / "cache"), 7, str(tmp_path / "x.png"), "small", False)
-    assert thumbs.cached(str(tmp_path / "cache"), 7, "/gone.png", "small", False) == c  # second time from the cache
+    assert thumbs.cache_path(1234, "small", True) == "1/1234-small-b.jpg"
+    assert thumbs.parse_cache_path("1/1234-small-b.jpg") == (1234, "small", True)
+    assert (
+        thumbs.parse_cache_path("2/1234-small-b.jpg") is None and thumbs.parse_cache_path("1/1234-huge-b.jpg") is None
+    )
 
 
 def test_a_video_thumbnail_comes_from_a_frame(tmp_path, monkeypatch):
@@ -100,33 +134,17 @@ def test_a_video_thumbnail_comes_from_a_frame(tmp_path, monkeypatch):
 
 
 def test_an_old_version_of_a_path_gives_nothing(client, db):
-    fid = ids(client)["a_90.png"]["id"]
-    db.execute("UPDATE files SET current=0 WHERE id=?", (fid,))
+    a = ids(client)["a_90.png"]
+    db.execute("UPDATE files SET current=0 WHERE id=?", (a["id"],))
     db.commit()
-    assert (
-        client.get(f"/api/files/{fid}/thumb").status_code == 404 and client.get(f"/api/files/{fid}").status_code == 404
-    )
+    assert client.get(f"/api/files/{a['id']}").status_code == 404
+    assert client.get(a["thumb"]).status_code == 404  # not made: the row an old link names is no longer current
 
 
-def test_thumbnails_are_revalidated_and_the_etag_names_the_variant(client):
-    a = ids(client)["a_90.png"]["id"]
-    first = client.get(f"/api/files/{a}/thumb")
-    assert first.headers["cache-control"] == "private, no-cache"
-    again = client.get(f"/api/files/{a}/thumb", headers={"If-None-Match": first.headers["etag"]})
-    assert again.status_code == 304
-    shown = client.get(f"/api/files/{a}/thumb", params={"reveal": "true"})
-    assert shown.headers["etag"] != first.headers["etag"]  # a revealed one is never answered from the blurred copy
-
-
-def test_concurrent_requests_for_one_thumbnail_do_not_collide(tmp_path):
-    from concurrent.futures import ThreadPoolExecutor
-
-    pic(tmp_path / "x.png", 3, (800, 600))
-    with ThreadPoolExecutor(8) as ex:
-        got = list(
-            ex.map(lambda _: thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False), range(16))
-        )
-    assert len({bytes(g) for g in got}) == 1
+def test_a_cache_folder_changed_while_running_is_used_at_once(client, tmp_path, monkeypatch):
+    a = ids(client)["b_05.png"]
+    monkeypatch.setenv("FILECAT_THUMB_CACHE", str(tmp_path / "moved"))
+    assert client.get(a["thumb"]).status_code == 200 and (tmp_path / "moved" / a["thumb"].split("/", 4)[4]).is_file()
 
 
 def test_pillow_is_warmed_before_the_first_request(monkeypatch):
@@ -174,20 +192,6 @@ def test_serving_warms_pillow_and_schema_generation_does_not(monkeypatch):
     monkeypatch.setattr(server.web, "serve", lambda *a, **k: None)
     server.main([])
     assert warmed == [1]
-
-
-def test_a_thumbnail_another_request_just_wrote_is_not_an_error(tmp_path, monkeypatch):
-    # On Windows os.replace is refused (PermissionError) while another request has the target open; its copy is the same picture.
-    pic(tmp_path / "x.png", 3, (800, 600))
-    real = thumbs.os.replace
-
-    def refuse(src, dst):
-        real(src, dst)  # the other request's file is there ...
-        raise PermissionError("in use")  # ... and ours is refused
-
-    monkeypatch.setattr(thumbs.os, "replace", refuse)
-    data = thumbs.cached(str(tmp_path / "c"), 1, str(tmp_path / "x.png"), "small", False)
-    assert data and not [p for p in (tmp_path / "c").rglob("*.tmp")]
 
 
 def test_look_alikes_and_duplicates_over_http(client, db):

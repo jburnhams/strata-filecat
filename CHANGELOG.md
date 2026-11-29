@@ -2,6 +2,18 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+## 2026-11-29 (thumbnails by signed link)
+
+**Thumbnails without the database, and strata-python 0.2.28 (branch `claude/project-thread-p3myib`).** `GET /api/files/{id}/thumb` read the catalogue for every picture, so a page of thumbnails held a database connection each: the pattern that ran the shared PostgreSQL out of connections from another app. Pictures now come by signed links (strata_python.links, new in strata-python 0.2.28, which also bounds the Postgres pool and is now the floor).
+
+- `server/app.py`: a file item carries `thumb` and `preview` (as the page shows them: blurred at or above the threshold) and, only when blurred, `thumb_revealed` and `preview_revealed`; each is a signed link to the thumbnail's cache path, served at `/api/thumbs/<signature>/<path>` by `web.add_files` from disk, cached for a year (a row id names its bytes for good). Only a picture not yet in the cache asks the database where its file is, once (`fill`, which commits before rendering). The links follow the cache folder setting while the server runs (`ThumbLinks`); the key is `links.key` in the app's home. **Removed**: `GET /api/files/{id}/thumb` and its `reveal` parameter (its ETag revalidation is not needed: a threshold change hands out the other variant's link).
+- `thumbs.py`: `cache_path` and `parse_cache_path` name the cache file and read it back; `cached` is gone (strata-python writes the file atomically).
+- `tests/unit/test_server.py`: the links, blurred and clear variants, a made-up or tampered link (404), pictures served with every database call refused, an old row's link not made, the cache folder changed while running. The tests of the old route and of `cached` are gone.
+- `web/src/api.ts`: `thumbUrl(file, size, reveal)` picks the item's link. `BrowseScreen.tsx`, `DuplicatesScreen.tsx`: pass the item. `src/mocks/fixtures.ts`, `src/mocks/handlers.ts`: items carry links; the mock serves `/api/thumbs/...` by the variant the path names. `tests/unit/logic.test.ts`: the new `thumbUrl`.
+- `web/openapi.json`, `web/src/api.generated.ts`: regenerated.
+- `pyproject.toml`: `strata-python[db]>=0.2.28,<0.3`. `uv.lock`: strata-python 0.2.29.
+- `AGENTS.md`, `README.md`: pictures by signed link; no route reads the catalogue per picture.
+
 ## 2026-11-29 (web app, step 3)
 
 **Look-alikes and duplicates (branch `filecat-similar`).** The pHash and SHA-256 work, in the web app.

@@ -13,9 +13,21 @@ export const collections: Collection[] = [
 ]
 
 let n = 0
+/** The signed links the server gives a file item (the mock server answers any signature, see handlers.ts). */
+export function links(f: Pick<FileItem, 'id' | 'kind' | 'blurred'>) {
+  const at = (size: string, blur: boolean) => `/api/thumbs/sig/${Math.floor(f.id / 1000)}/${f.id}-${size}-${blur ? 'b' : 'r'}.jpg`
+  if (f.kind === 'other') return { thumb: null, preview: null, thumb_revealed: null, preview_revealed: null }
+  return {
+    thumb: at('small', f.blurred),
+    preview: at('large', f.blurred),
+    thumb_revealed: f.blurred ? at('small', false) : null,
+    preview_revealed: f.blurred ? at('large', false) : null,
+  }
+}
+
 function file(over: Partial<FileItem> & Pick<FileItem, 'name' | 'collection'>): FileItem {
   n += 1
-  return {
+  const f: Omit<FileItem, 'thumb' | 'preview' | 'thumb_revealed' | 'preview_revealed'> = {
     id: n,
     root: over.collection === 'chat-export' ? 'media' : 'main',
     path: `${over.name}`,
@@ -31,6 +43,7 @@ function file(over: Partial<FileItem> & Pick<FileItem, 'name' | 'collection'>): 
     height: 3024,
     ...over,
   }
+  return { ...f, ...links(f) }
 }
 
 /** The catalogue as the server holds it, in the order the files were found. */

@@ -70,7 +70,14 @@ export function filesQuery(f: Filters) {
   }
 }
 
-/** A picture's address: the server blurs it while it is sensitive unless `reveal`. */
-export function thumbUrl(id: number, size: 'small' | 'large', reveal: boolean) {
-  return api.url(`/api/files/${id}/thumb?size=${size}${reveal ? '&reveal=true' : ''}`)
+/**
+ * A picture's address, from the signed links the file item carries (the server serves them from disk, with no database
+ * read per picture). A sensitive one is blurred by the server; its clear link comes only with a blurred item and is used
+ * when `reveal`. Null for a file with no picture.
+ */
+export function thumbUrl(f: FileItem, size: 'small' | 'large', reveal: boolean): string | null {
+  const shown = size === 'small' ? f.thumb : f.preview
+  const clear = size === 'small' ? f.thumb_revealed : f.preview_revealed
+  const url = reveal && clear ? clear : shown
+  return url ? api.url(url) : null
 }

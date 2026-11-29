@@ -33,7 +33,7 @@ export const paths = {
   collections: '/api/collections',
   files: '/api/files',
   file: '/api/files/:id',
-  thumb: '/api/files/:id/thumb',
+  thumb: '/api/thumbs/:signature/:dir/:name',
   similar: '/api/files/:id/similar',
   duplicates: '/api/duplicates',
 } as const
@@ -124,12 +124,12 @@ export const handlers = [
     const items = all.slice(start, start + limit)
     return HttpResponse.json({ items, next: start + limit < all.length ? String(start + limit) : null, total: null })
   }),
-  http.get(at(paths.thumb), ({ params, request }) => {
-    const f = mock.files.find(x => x.id === Number(params.id))
-    if (!f) return refused('no such file', 404)
-    if (f.kind === 'other') return refused('not a picture or video', 404)
-    const reveal = new URL(request.url).searchParams.get('reveal') === 'true'
-    return new HttpResponse(panel(f.id, f.blurred && !reveal), { headers: { 'Content-Type': 'image/svg+xml' } })
+  http.get(at(paths.thumb), ({ params }) => {
+    // the link names the variant (id, size, b for blurred), as the server's cache path does; any signature is taken
+    const m = /^(\d+)-(small|large)-([br])\.jpg$/.exec(String(params.name))
+    const f = m ? mock.files.find(x => x.id === Number(m[1])) : undefined
+    if (!m || !f || f.kind === 'other') return refused('no such file', 404)
+    return new HttpResponse(panel(f.id, m[3] === 'b'), { headers: { 'Content-Type': 'image/svg+xml' } })
   }),
   http.get(at(paths.file), ({ params }) => {
     const f = mock.files.find(x => x.id === Number(params.id))

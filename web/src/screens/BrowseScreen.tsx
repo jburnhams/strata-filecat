@@ -123,7 +123,7 @@ function Tile({
             aria-label={`Open ${file.name} from ${file.collection}`}
             className="block w-full cursor-pointer"
           >
-            <Thumbnail src={thumbUrl(file.id, 'small', file.blurred && revealed)} alt={file.name} missing="No picture" aspect="4/3">
+            <Thumbnail src={thumbUrl(file, 'small', revealed)} alt={file.name} missing="No picture" aspect="4/3">
               {file.kind === 'video' && (
                 <span className="absolute top-1 left-1 rounded-control bg-background/85 p-1">
                   <Film aria-hidden className="size-4" />
@@ -238,8 +238,8 @@ export function BrowseScreen() {
   const extra = linkedId !== null && !loadedHas && linked.status === 'ready' && linked.data.file.kind !== 'other' ? [linked.data.file] : []
   const items: LightboxItem[] = [...extra, ...pictures].map(f => ({
     id: String(f.id),
-    src: thumbUrl(f.id, 'large', f.blurred && reveal.isRevealed(String(f.id))),
-    thumb: thumbUrl(f.id, 'small', f.blurred && reveal.isRevealed(String(f.id))),
+    src: thumbUrl(f, 'large', reveal.isRevealed(String(f.id))) ?? '',
+    thumb: thumbUrl(f, 'small', reveal.isRevealed(String(f.id))) ?? undefined,
     label: f.path,
     natural: f.width && f.height ? ([f.width, f.height] as const) : undefined,
   }))
