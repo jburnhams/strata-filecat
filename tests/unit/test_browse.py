@@ -176,7 +176,7 @@ def test_distance_zero_finds_only_the_same_hash_even_for_a_negative_hash(db, tre
 def test_a_collections_duplicate_set_lists_that_collections_copies(db, tree):
     from filecat import core as c
 
-    same = lambda p: p.write_bytes(b"q" * 3000)  # noqa: E731
+    same = lambda p: p.write_bytes(b"q" * 3000)
     catalogue(db, tree, {"x1.bin": same, "x2.bin": same}, "alpha")
     root = tree("beta", {})
     root.mkdir(exist_ok=True)
