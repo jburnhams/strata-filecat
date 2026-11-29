@@ -43,6 +43,10 @@ def pending_where():
     )
 
 
+class ServiceDown(Exception):
+    """The scoring service stopped answering during a run."""
+
+
 def service_scorer(model=None):
     """Scores through the strata-models service (low priority: this is background work behind interactive jobs)."""
     from strata_python.clients import models  # standard library only; strata-python is a dependency for its db anyway
@@ -51,7 +55,10 @@ def service_scorer(model=None):
         sys.exit("the strata-models service is not running (STRATA_MODELS_URL says where it should be)")
 
     def score(paths):
-        return models.run("nsfw", {"paths": paths}, APP, priority="low", model=model, timeout=1800)["items"]
+        try:
+            return models.run("nsfw", {"paths": paths}, APP, priority="low", model=model, timeout=1800)["items"]
+        except models.Unavailable as e:
+            raise ServiceDown(str(e)) from e
 
     return score
 
@@ -143,81 +150,87 @@ def score_pending(c, seconds, only=None, scorer=None, model=DEFAULT_MODEL, batch
         + (" AND f.collection_id=%d" % coll(c, only)["id"] if only else "")
         + " AND f.id>? ORDER BY f.id LIMIT 500"
     )
-    while time.time() < end:
-        rows = c.execute(q, (model, last)).fetchall()
-        c.commit()
-        if not rows:
-            break
-        last = rows[-1][0]
-        todo = []  # (file id, full path)
-        owners = {}  # sha -> file id being scored in this slice
-        twins = []  # (file id, owner id)
-        for fid, cid, root, path, sha in rows:
-            if should_yield(stop_when, yst):
-                end = 0
-                break
-            base = paths.get((cid, root))
-            fp = os.path.join(base, path) if base else None
-            if fp is None or not os.path.exists(fp):
-                continue  # not on disk (yet): left pending
-            r = _reuse(c, sha, model)
-            if r:
-                c.execute(
-                    "INSERT INTO sensitive_scores(file_id,model,state,score,frames) VALUES(?,?,?,?,?)",
-                    (fid, model, "ok", r[0], r[1]),
-                )
-                reused += 1
-                done += 1
-            elif sha is not None and sha in owners:
-                twins.append((fid, owners[sha]))
-            else:
-                if sha is not None:
-                    owners[sha] = fid
-                todo.append((fid, fp))
-        c.commit()
-        for fid, fp in [t for t in todo if is_video(t[1])]:
-            if time.time() >= end:
-                break
-            res = score_video(fp, scorer)
-            if res:
-                c.execute(
-                    "INSERT INTO sensitive_scores(file_id,model,state,score,frames) VALUES(?,?,?,?,?)",
-                    (fid, model, "ok", res[0], res[1]),
-                )
-                done += 1
-            else:
-                c.execute("INSERT INTO sensitive_scores(file_id,model,state) VALUES(?,?,?)", (fid, model, "error"))
-                bad += 1
+    try:
+        while time.time() < end:
+            rows = c.execute(q, (model, last)).fetchall()
             c.commit()
-        todo = [t for t in todo if not is_video(t[1])]
-        for i in range(0, len(todo), batch):
-            if time.time() >= end:
+            if not rows:
                 break
-            chunk = todo[i : i + batch]
-            for (fid, _), item in zip(chunk, scorer([fp for _, fp in chunk])):
-                if "sensitive" in item:
+            last = rows[-1][0]
+            todo = []  # (file id, full path)
+            owners = {}  # sha -> file id being scored in this slice
+            twins = []  # (file id, owner id)
+            for fid, cid, root, path, sha in rows:
+                if should_yield(stop_when, yst):
+                    end = 0
+                    break
+                base = paths.get((cid, root))
+                fp = os.path.join(base, path) if base else None
+                if fp is None or not os.path.exists(fp):
+                    continue  # not on disk (yet): left pending
+                r = _reuse(c, sha, model)
+                if r:
                     c.execute(
-                        "INSERT INTO sensitive_scores(file_id,model,state,score) VALUES(?,?,?,?)",
-                        (fid, model, "ok", float(item["sensitive"])),
+                        "INSERT INTO sensitive_scores(file_id,model,state,score,frames) VALUES(?,?,?,?,?)",
+                        (fid, model, "ok", r[0], r[1]),
+                    )
+                    reused += 1
+                    done += 1
+                elif sha is not None and sha in owners:
+                    twins.append((fid, owners[sha]))
+                else:
+                    if sha is not None:
+                        owners[sha] = fid
+                    todo.append((fid, fp))
+            c.commit()
+            for fid, fp in [t for t in todo if is_video(t[1])]:
+                if time.time() >= end:
+                    break
+                res = score_video(fp, scorer)
+                if res:
+                    c.execute(
+                        "INSERT INTO sensitive_scores(file_id,model,state,score,frames) VALUES(?,?,?,?,?)",
+                        (fid, model, "ok", res[0], res[1]),
                     )
                     done += 1
-                else:  # a bad file is tried once, like the hashes
-                    st = "unsupported" if "UnidentifiedImageError" in str(item.get("error")) else "error"
-                    c.execute("INSERT INTO sensitive_scores(file_id,model,state) VALUES(?,?,?)", (fid, model, st))
+                else:
+                    c.execute("INSERT INTO sensitive_scores(file_id,model,state) VALUES(?,?,?)", (fid, model, "error"))
                     bad += 1
+                c.commit()
+            todo = [t for t in todo if not is_video(t[1])]
+            for i in range(0, len(todo), batch):
+                if time.time() >= end:
+                    break
+                chunk = todo[i : i + batch]
+                for (fid, _), item in zip(chunk, scorer([fp for _, fp in chunk])):
+                    if "sensitive" in item:
+                        c.execute(
+                            "INSERT INTO sensitive_scores(file_id,model,state,score) VALUES(?,?,?,?)",
+                            (fid, model, "ok", float(item["sensitive"])),
+                        )
+                        done += 1
+                    else:  # a bad file is tried once, like the hashes
+                        st = "unsupported" if "UnidentifiedImageError" in str(item.get("error")) else "error"
+                        c.execute("INSERT INTO sensitive_scores(file_id,model,state) VALUES(?,?,?)", (fid, model, st))
+                        bad += 1
+                c.commit()
+            for fid, owner in twins:  # same bytes as a file scored just above
+                r = c.execute(
+                    "SELECT state,score,frames FROM sensitive_scores WHERE file_id=? AND model=?", (owner, model)
+                ).fetchone()
+                if r is None or r[0] == "error":
+                    continue  # left pending: the next slice tries this path itself
+                c.execute(
+                    "INSERT INTO sensitive_scores(file_id,model,state,score) VALUES(?,?,?,?)", (fid, model, r[0], r[1])
+                )
+                reused += 1
+                done += r[0] == "ok"
             c.commit()
-        for fid, owner in twins:  # same bytes as a file scored just above
-            r = c.execute(
-                "SELECT state,score,frames FROM sensitive_scores WHERE file_id=? AND model=?", (owner, model)
-            ).fetchone()
-            if r is None or r[0] == "error":
-                continue  # left pending: the next slice tries this path itself
-            c.execute(
-                "INSERT INTO sensitive_scores(file_id,model,state,score) VALUES(?,?,?,?)", (fid, model, r[0], r[1])
-            )
-            reused += 1
-            done += r[0] == "ok"
-        c.commit()
+    except (
+        ServiceDown
+    ) as e:  # a restart of the models service mid-run is not a failure: what is stored stays, tomorrow carries on
+        c.rollback()
+        print(f"sensitive: stopped early, {e}")
     left = c.execute("SELECT COUNT(*) FROM files f WHERE " + pending_where(), (model,)).fetchone()[0]
     print(
         f"sensitive: {done} files scored ({reused} reused from identical files), {bad} unreadable; still to score: {left}"

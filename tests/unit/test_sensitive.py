@@ -1,5 +1,6 @@
 import os
 
+import pytest
 from test_visual import catalogue, pic
 
 from filecat import core, report, sensitive
@@ -106,3 +107,32 @@ def test_a_video_frame_ffmpeg_did_not_write_is_skipped(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sensitive.subprocess, "run", run)
     assert [os.path.basename(f) for f in sensitive.video_frames("clip.mp4", str(tmp_path))] == ["f0.jpg", "f2.jpg"]
+
+
+def test_a_service_that_stops_answering_ends_the_run_cleanly_and_keeps_what_was_scored(db, tree, capsys):
+    catalogue(db, tree, files(("a", 90), ("b", 5), ("c", 50)))
+    calls = []
+
+    def flaky(paths):
+        calls.append(paths)
+        if len(calls) > 1:
+            raise sensitive.ServiceDown("strata-models is not reachable")
+        return [{"sensitive": 0.5}] * len(paths)
+
+    assert sensitive.score_pending(db, 30, scorer=flaky, batch=2) == 2  # the first batch of two is kept
+    assert "stopped early, strata-models is not reachable" in capsys.readouterr().out
+    assert db.execute("SELECT COUNT(*) FROM sensitive_scores").fetchone()[0] == 2
+    assert sensitive.score_pending(db, 30, scorer=fake_scorer([])) == 1  # the next run carries on with the third
+
+
+def test_the_service_scorer_turns_an_unreachable_service_into_servicedown(monkeypatch):
+    from strata_python.clients import models
+
+    monkeypatch.setattr(models, "available", lambda *a, **k: True)
+
+    def unreachable(*a, **k):
+        raise models.Unavailable("no route")
+
+    monkeypatch.setattr(models, "run", unreachable)
+    with pytest.raises(sensitive.ServiceDown, match="no route"):
+        sensitive.service_scorer()(["/x.jpg"])
