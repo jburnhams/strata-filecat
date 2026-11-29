@@ -54,6 +54,42 @@
     "title": "CollectionInfo",
     "type": "object"
    },
+   "DuplicateGroup": {
+    "properties": {
+     "copies": {
+      "title": "Copies",
+      "type": "integer"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/FileItem"
+      },
+      "title": "Files",
+      "type": "array"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "wasted": {
+      "title": "Wasted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sha256",
+     "size",
+     "copies",
+     "wasted",
+     "files"
+    ],
+    "title": "DuplicateGroup",
+    "type": "object"
+   },
    "FileDetail": {
     "properties": {
      "copies": {
@@ -297,6 +333,46 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "Page_DuplicateGroup_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DuplicateGroup"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total"
+     }
+    },
+    "required": [
+     "items",
+     "next",
+     "total"
+    ],
+    "title": "Page[DuplicateGroup]",
+    "type": "object"
+   },
    "Page_FileItem_": {
     "properties": {
      "items": {
@@ -383,6 +459,23 @@
      "detail"
     ],
     "title": "ServiceStatus",
+    "type": "object"
+   },
+   "SimilarItem": {
+    "properties": {
+     "distance": {
+      "title": "Distance",
+      "type": "integer"
+     },
+     "file": {
+      "$ref": "#/components/schemas/FileItem"
+     }
+    },
+    "required": [
+     "file",
+     "distance"
+    ],
+    "title": "SimilarItem",
     "type": "object"
    },
    "SystemInfo": {
@@ -512,6 +605,101 @@
      }
     },
     "summary": "Get Collections"
+   }
+  },
+  "/api/duplicates": {
+   "get": {
+    "operationId": "get_duplicates_api_duplicates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "collection",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Collection"
+      }
+     },
+     {
+      "in": "query",
+      "name": "across",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Across",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "min_size",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Min Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "After"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_DuplicateGroup_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Duplicates"
    }
   },
   "/api/files": {
@@ -742,6 +930,73 @@
      }
     },
     "summary": "Get File"
+   }
+  },
+  "/api/files/{file_id}/similar": {
+   "get": {
+    "operationId": "get_similar_api_files__file_id__similar_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "distance",
+      "required": false,
+      "schema": {
+       "default": 8,
+       "maximum": 16,
+       "minimum": 0,
+       "title": "Distance",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 60,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SimilarItem"
+         },
+         "title": "Response Get Similar Api Files  File Id  Similar Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Similar"
    }
   },
   "/api/files/{file_id}/thumb": {

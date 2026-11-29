@@ -56,6 +56,8 @@ export const initialFiles: FileItem[] = [
   file({ name: 'WA0001.jpg', collection: 'chat-export', sensitive: 0.02 }),
   file({ name: 'WA0002.jpg', collection: 'chat-export', sensitive: 0.97, blurred: true }),
   file({ name: 'IMG_0101.jpg', collection: 'chat-export', sensitive: 0.02, sha256: '1'.padStart(64, 'a') }),
+  file({ name: 'IMG_0109 copy.jpg', collection: 'phone-backup', sensitive: 0.06, sha256: '9'.padStart(64, 'a'), size: 2_700_000 }),
+  file({ name: 'WA0003.jpg', collection: 'chat-export', sensitive: 0.06, sha256: '9'.padStart(64, 'a'), size: 2_700_000 }),
 ]
 
 /** Many files, to page through: `count` pictures, every seventh sensitive. */

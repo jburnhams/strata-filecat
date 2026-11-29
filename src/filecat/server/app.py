@@ -7,6 +7,9 @@ app's pages. Routes of this app:
     GET /api/files?collection=&root=&q=&kind=&min_sensitive=&max_sensitive=&scored=&sort=&after=&limit=
                                               one page of files (items, next cursor, total on the first page)
     GET /api/files/{id}                       one file and every other current file with the same content
+    GET /api/files/{id}/similar?distance=     files whose pHash is within that many bits (default 8), nearest first
+    GET /api/duplicates?collection=&across=&min_size=&after=&limit=
+                                              sets of identical files, most wasted space first (a Page)
     GET /api/files/{id}/thumb?size=&reveal=   JPEG thumbnail or preview; blurred when sensitive unless reveal=true
 
 The catalogue is opened as everywhere in filecat (FILECAT_DB, ~/.config/filecat/database, the SQLite default). The server
@@ -56,6 +59,19 @@ class FileItem(ApiModel):
 class FileDetail(ApiModel):
     file: FileItem
     copies: list[FileItem]  # other current files with the same SHA-256, in any collection
+
+
+class SimilarItem(ApiModel):
+    file: FileItem
+    distance: int  # differing bits of 64; 0 is the same picture by pHash, the usual "same picture" line is 6
+
+
+class DuplicateGroup(ApiModel):
+    sha256: str
+    size: int
+    copies: int
+    wasted: int  # bytes freed by keeping one copy: (copies - 1) * size
+    files: list[FileItem]  # the first few copies
 
 
 class CollectionInfo(ApiModel):
@@ -171,6 +187,42 @@ def create_app() -> FastAPI:
         same = [x for x in browse.copies(db, r.sha256, model) if x.id != r.id] if r.sha256 else []
         t = threshold()
         return FileDetail(file=item(r, t), copies=[item(x, t) for x in same])
+
+    @app.get("/api/files/{file_id}/similar")
+    def get_similar(
+        file_id: int,
+        db: Db,
+        distance: Annotated[int, Query(ge=0, le=16)] = 8,
+        limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    ) -> list[SimilarItem]:
+        model = SETTINGS.get("sensitive_model")
+        if browse.get_file(db, file_id, model) is None:
+            raise KeyError(f"no file {file_id}")
+        t = threshold()
+        return [
+            SimilarItem(file=item(r, t), distance=d) for r, d in browse.similar(db, file_id, distance, limit, model)
+        ]
+
+    @app.get("/api/duplicates")
+    def get_duplicates(
+        db: Db,
+        collection: str | None = None,
+        across: bool = False,
+        min_size: Annotated[int, Query(ge=0)] = 0,
+        after: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    ) -> Page[DuplicateGroup]:
+        t = threshold()
+        groups, nxt = browse.duplicates(db, collection, across, min_size, after, limit, SETTINGS.get("sensitive_model"))
+        return Page[DuplicateGroup](
+            items=[
+                DuplicateGroup(
+                    sha256=g.sha256, size=g.size, copies=g.copies, wasted=g.wasted, files=[item(f, t) for f in g.files]
+                )
+                for g in groups
+            ],
+            next=nxt,
+        )
 
     @app.get("/api/files/{file_id}/thumb", response_class=Response)
     def get_thumb(

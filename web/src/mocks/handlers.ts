@@ -7,7 +7,7 @@
 // state: `server.use(filesError)` in a test, `msw.use(filesError)` in a story's beforeEach,
 // `states: { error: [filesError] }` in the visual config.
 import { delay, HttpResponse, http } from 'msw'
-import type { FileItem, Settings } from '../api'
+import type { DuplicateGroup, FileItem, Settings } from '../api'
 import { collections, defaultSettings, initialFiles, manyFiles, systemStatus } from './fixtures'
 
 /** What the mock server holds. Writes change it, so a test can save a setting and see it kept. */
@@ -34,6 +34,8 @@ export const paths = {
   files: '/api/files',
   file: '/api/files/:id',
   thumb: '/api/files/:id/thumb',
+  similar: '/api/files/:id/similar',
+  duplicates: '/api/duplicates',
 } as const
 
 const refused = (detail: string, status = 400) => HttpResponse.json({ detail }, { status })
@@ -69,6 +71,16 @@ export function page(url: string, list: FileItem[]) {
   return { items, next: start + limit < list.length ? String(start + limit) : null, total: after === null ? list.length : null }
 }
 
+/** Sets of identical files, most wasted first, as the server lists them (a sample of its rules). */
+export function groups(list: FileItem[], collection: string | null, across: boolean): DuplicateGroup[] {
+  const by = new Map<string, FileItem[]>()
+  for (const f of list) if (f.sha256 && (!collection || f.collection === collection)) by.set(f.sha256, [...(by.get(f.sha256) ?? []), f])
+  return [...by.entries()]
+    .filter(([, fs]) => fs.length > 1 && (!across || new Set(fs.map(f => f.collection)).size > 1))
+    .map(([sha256, fs]) => ({ sha256, size: fs[0].size, copies: fs.length, wasted: (fs.length - 1) * fs[0].size, files: fs.slice(0, 6) }))
+    .sort((a, b) => b.wasted - a.wasted)
+}
+
 // A picture for a file: a flat panel whose shade comes from its id, a plain grey while it is blurred.
 const panel = (id: number, blurred: boolean) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="${
@@ -90,6 +102,27 @@ export const handlers = [
   http.get(at(paths.files), ({ request }) => {
     const p = page(request.url, select(request.url, mock.files))
     return p ? HttpResponse.json(p) : refused('bad cursor')
+  }),
+  http.get(at(paths.similar), ({ params }) => {
+    const id = Number(params.id)
+    if (!mock.files.some(f => f.id === id)) return refused('no such file', 404)
+    // only the first file has look-alikes: two other pictures a few bits away, the second sensitive
+    const near =
+      id === 1
+        ? [
+            [3, 3],
+            [4, 6],
+          ]
+        : []
+    return HttpResponse.json(near.flatMap(([n, distance]) => mock.files.filter(f => f.id === n).map(file => ({ file, distance }))))
+  }),
+  http.get(at(paths.duplicates), ({ request }) => {
+    const q = new URL(request.url).searchParams
+    const all = groups(mock.files, q.get('collection'), q.get('across') === 'true')
+    const start = Number(q.get('after') ?? 0)
+    const limit = Number(q.get('limit') ?? 30)
+    const items = all.slice(start, start + limit)
+    return HttpResponse.json({ items, next: start + limit < all.length ? String(start + limit) : null, total: null })
   }),
   http.get(at(paths.thumb), ({ params, request }) => {
     const f = mock.files.find(x => x.id === Number(params.id))
@@ -123,3 +156,13 @@ export const filesMany = (count: number) => {
 }
 /** Settings refuse a save. */
 export const settingsRefused = http.put(at(paths.settings), () => refused('sensitive_threshold: must be between 0 and 1'))
+
+/** The duplicate sets never answer: the skeleton stays up. */
+export const duplicatesLoading = http.get(at(paths.duplicates), async () => {
+  await delay('infinite')
+  return HttpResponse.json({ items: [], next: null, total: null })
+})
+/** No duplicates. */
+export const duplicatesEmpty = http.get(at(paths.duplicates), () => HttpResponse.json({ items: [], next: null, total: null }))
+/** The duplicate sets fail. */
+export const duplicatesError = http.get(at(paths.duplicates), () => refused('The catalogue could not be read.', 500))

@@ -7,6 +7,7 @@
 // and anything a person would link to (a filter, a tab, the open picture) lives in the URL's search.
 import type { RouteObject } from 'react-router'
 import { BrowseScreen } from './screens/BrowseScreen'
+import { DuplicatesScreen } from './screens/DuplicatesScreen'
 import { Layout } from './screens/Layout'
 import { NotFoundScreen } from './screens/NotFoundScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -17,6 +18,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { index: true, element: <BrowseScreen /> },
+      { path: 'duplicates', element: <DuplicatesScreen /> },
       { path: 'system', element: <SystemScreen /> },
       { path: 'settings', element: <SettingsScreen /> },
       { path: '*', element: <NotFoundScreen /> },

@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Duplicates */
+        get: operations["get_duplicates_api_duplicates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files": {
         parameters: {
             query?: never;
@@ -46,6 +63,23 @@ export interface paths {
         };
         /** Get File */
         get: operations["get_file_api_files__file_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{file_id}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Similar */
+        get: operations["get_similar_api_files__file_id__similar_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -144,6 +178,19 @@ export interface components {
             /** Scored */
             scored: number;
         };
+        /** DuplicateGroup */
+        DuplicateGroup: {
+            /** Copies */
+            copies: number;
+            /** Files */
+            files: components["schemas"]["FileItem"][];
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /** Wasted */
+            wasted: number;
+        };
         /** FileDetail */
         FileDetail: {
             /** Copies */
@@ -216,6 +263,15 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Page[DuplicateGroup] */
+        Page_DuplicateGroup_: {
+            /** Items */
+            items: components["schemas"]["DuplicateGroup"][];
+            /** Next */
+            next: string | null;
+            /** Total */
+            total: number | null;
+        };
         /** Page[FileItem] */
         Page_FileItem_: {
             /** Items */
@@ -240,6 +296,12 @@ export interface components {
             url: string;
             /** Version */
             version: string | null;
+        };
+        /** SimilarItem */
+        SimilarItem: {
+            /** Distance */
+            distance: number;
+            file: components["schemas"]["FileItem"];
         };
         /**
          * SystemInfo
@@ -308,6 +370,41 @@ export interface operations {
             };
         };
     };
+    get_duplicates_api_duplicates_get: {
+        parameters: {
+            query?: {
+                collection?: string | null;
+                across?: boolean;
+                min_size?: number;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DuplicateGroup_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_files_api_files_get: {
         parameters: {
             query?: {
@@ -366,6 +463,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_similar_api_files__file_id__similar_get: {
+        parameters: {
+            query?: {
+                distance?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarItem"][];
                 };
             };
             /** @description Validation Error */

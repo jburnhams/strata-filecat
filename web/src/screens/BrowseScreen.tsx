@@ -30,6 +30,7 @@ import {
   useLightboxUrl,
   useLoad,
   useRevealed,
+  type Revealed,
 } from 'strata-react'
 import {
   api,
@@ -101,11 +102,14 @@ function Tile({
   revealed,
   onReveal,
   onOpen,
+  caption,
 }: {
   file: FileItem
   revealed: boolean
   onReveal: (v: boolean) => void
   onOpen: () => void
+  /** Under the picture; default the file's name. */
+  caption?: string
 }) {
   const visual = file.kind !== 'other'
   const score = file.sensitive === null ? undefined : `Sensitive: ${file.sensitive.toFixed(2)}`
@@ -139,7 +143,7 @@ function Tile({
         </button>
       )}
       <p className="truncate type-caption" title={file.path}>
-        {file.name}
+        {caption ?? file.name}
       </p>
     </div>
   )
@@ -291,14 +295,14 @@ export function BrowseScreen() {
         open={lightbox.open && opening !== null}
         missing="This picture could not be shown."
         strip
-        details={item => <FileFacts id={Number(item.id)} />}
+        details={item => <FileFacts id={Number(item.id)} onOpen={id => lightbox.show(String(id))} reveal={reveal} />}
       />
     </>
   )
 }
 
 /** The facts of one file and its identical copies, read when the lightbox opens on it. */
-function FileFacts({ id }: { id: number }) {
+function FileFacts({ id, onOpen, reveal }: { id: number; onOpen: (id: number) => void; reveal: Revealed }) {
   const load = useLoad({ queryKey: keys.file(id), queryFn: () => api.get('/api/files/{file_id}', { path: { file_id: id } }) })
   return (
     <DataView
@@ -339,8 +343,43 @@ function FileFacts({ id }: { id: number }) {
               </ul>
             </section>
           )}
+          <LookAlikes id={file.id} onOpen={onOpen} reveal={reveal} />
         </div>
       )}
     </DataView>
+  )
+}
+
+/** Files whose pHash is within a few bits of this one's: other sizes, recompressions and formats of the same picture, and near misses. */
+function LookAlikes({ id, onOpen, reveal }: { id: number; onOpen: (id: number) => void; reveal: Revealed }) {
+  const load = useLoad({ queryKey: keys.similar(id), queryFn: () => api.get('/api/files/{file_id}/similar', { path: { file_id: id } }) })
+  return (
+    <section aria-labelledby="alikes" className="grid gap-2">
+      <h3 id="alikes" className="type-label">
+        Look-alikes
+      </h3>
+      <DataView
+        state={load}
+        isEmpty={list => list.length === 0}
+        skeleton={<Skeleton className="h-20 w-full" />}
+        empty={<p className="type-body-sm text-muted-foreground">No other picture is within 8 bits of this one's pHash.</p>}
+      >
+        {list => (
+          <ul className="grid grid-cols-3 gap-2" aria-label="Look-alike pictures">
+            {list.map(({ file, distance }) => (
+              <li key={file.id}>
+                <Tile
+                  file={file}
+                  revealed={reveal.isRevealed(String(file.id))}
+                  onReveal={v => reveal.set(String(file.id), v)}
+                  onOpen={() => onOpen(file.id)}
+                  caption={distance === 0 ? 'Same pHash' : `${format.count(distance, 'bit', 'bits')} apart`}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataView>
+    </section>
   )
 }
