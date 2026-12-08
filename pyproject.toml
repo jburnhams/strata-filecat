@@ -9,7 +9,7 @@ description = "One catalogue and SHA-256 index for many file collections (SQLite
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "strata-python[db]>=0.2.28,<0.3",   # strata_python.db (SQLAlchemy, Alembic, psycopg; 0.2.28 bounds the Postgres pool and sets the timeouts) and the strata-models client; while 0.x a minor release may break, so the cap is the next minor
+    "strata-python[db]>=0.2.28,<0.6",   # strata_python.db (SQLAlchemy, Alembic, psycopg; 0.2.28 bounds the Postgres pool and sets the timeouts) and the strata-models client; while 0.x a minor release may break, so the cap is the next minor
 ]
 
 [project.scripts]
