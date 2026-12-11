@@ -95,11 +95,7 @@ def ingest_archive(c, cl, arch, root_label=None, strip=None, skip=None):
         print(f"{name}: already in catalogue")
         return
     c.commit()  # end the read: a tar's index is every header in the file, so reading it can take minutes
-    try:
-        ents = read_index(arch)
-    except zipfile.BadZipFile as e:  # a damaged archive must not stop the other collections being scanned
-        print(f"{name}: skipped, unreadable archive index ({e})", file=sys.stderr)
-        return
+    ents = read_index(arch)
     st = os.stat(arch)
     ts = prof.meta(name)
     sk = er = 0
@@ -283,7 +279,11 @@ def run_all(c, seconds, stop_when=None, workers=2):
                 if not c.execute(
                     "SELECT 1 FROM sources WHERE collection_id=? AND name=?", (cid, os.path.basename(arch))
                 ).fetchone():
-                    ingest_archive(c, cl, arch)
+                    try:
+                        ingest_archive(c, cl, arch)
+                    except (zipfile.BadZipFile, tarfile.TarError, EOFError) as e:
+                        # a damaged archive is reported and skipped, so the other collections still scan
+                        print(f"{os.path.basename(arch)}: skipped, unreadable archive index ({e})", file=sys.stderr)
         for l, (p, auto) in roots_of(c, cid).items():
             if auto:
                 scan_root(c, cl, l, p)
