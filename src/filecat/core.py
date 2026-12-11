@@ -279,7 +279,17 @@ def run_all(c, seconds, stop_when=None, workers=2):
                 if not c.execute(
                     "SELECT 1 FROM sources WHERE collection_id=? AND name=?", (cid, os.path.basename(arch))
                 ).fetchone():
-                    ingest_archive(c, cl, arch)
+                    try:
+                        ingest_archive(c, cl, arch)
+                    except (
+                        zipfile.BadZipFile,
+                        tarfile.TarError,
+                        EOFError,
+                        UnicodeDecodeError,
+                        NotImplementedError,
+                    ) as e:
+                        # a damaged archive is reported and skipped, so the other collections still scan
+                        print(f"{os.path.basename(arch)}: skipped, unreadable archive index ({e})", file=sys.stderr)
         for l, (p, auto) in roots_of(c, cid).items():
             if auto:
                 scan_root(c, cl, l, p)

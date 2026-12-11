@@ -2,6 +2,14 @@
 
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
+
+## 2026-12-11 (a damaged archive no longer stops the run)
+
+**Unreadable archive indexes are skipped (branch `claude/skip-unreadable-archive`).** A zip whose central directory cannot be read raised `BadZipFile` out of `read_index`, which ended the whole scheduled run and failed its unit every five minutes. `run_all` now reports such an archive (and a tar that cannot be read) on stderr and goes on to the rest. `ingest_archive` itself still raises, so `filecat ingest-archive` exits non-zero for a damaged file. Nothing is written for a skipped archive.
+
+- `core.py`: `run_all` catches `BadZipFile`, `tarfile.TarError` and `EOFError` around each pending archive.
+- `tests/unit/test_core.py`: a damaged and a good archive are both pending; the damaged one is reported and the good one is catalogued.
+
 ## 2026-11-29 (thumbnails by signed link)
 
 **Thumbnails without the database, and strata-python 0.2.28 (branch `claude/project-thread-p3myib`).** `GET /api/files/{id}/thumb` read the catalogue for every picture, so a page of thumbnails held a database connection each: the pattern that ran the shared PostgreSQL out of connections from another app. Pictures now come by signed links (strata_python.links, new in strata-python 0.2.28, which also bounds the Postgres pool and is now the floor).

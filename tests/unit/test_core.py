@@ -349,3 +349,32 @@ def test_report_counts_unhashed_versions_of_different_size_as_versions(db, tree,
     capsys.readouterr()
     report.report(db, "c")
     assert "paths with more than one version: 1" in capsys.readouterr().out
+
+
+def test_an_archive_whose_index_is_unreadable_is_skipped_and_the_run_goes_on(db, tmp_path, monkeypatch, capsys):
+    class Fake(Plain):
+        @classmethod
+        def pending_archives(cls, cfg):
+            return [cfg["dir"] + "/bad.zip", cfg["dir"] + "/junk.tar", cfg["dir"] + "/good.zip"]
+
+        def meta(self, name):
+            return "2026"
+
+    class EP:
+        name = "fake"
+
+        def load(self):
+            return Fake
+
+    monkeypatch.setattr("importlib.metadata.entry_points", lambda group: [EP()])
+    good = make_zip(tmp_path / "good.zip", {"T/a.txt": "x"})
+    # an end record that points at a central directory with a bad signature
+    raw = open(good, "rb").read().replace(b"PK\x01\x02", b"PK\x01\x09")
+    (tmp_path / "bad.zip").write_bytes(raw)
+    (tmp_path / "junk.tar").write_bytes(b"not an archive at all")  # neither zip nor tar: tarfile.ReadError
+    (tmp_path / "good.zip").write_bytes(open(good, "rb").read())
+    core.add_collection(db, "fk", profile="fake", roots=[f"r={tmp_path}"], config={"dir": str(tmp_path), "strip": "1"})
+    core.run_all(db, 5)
+    err = capsys.readouterr().err
+    assert "bad.zip: skipped, unreadable archive index" in err and "junk.tar: skipped, unreadable archive index" in err
+    assert one(db, "SELECT name FROM sources WHERE kind='archive'")[0] == "good.zip"
