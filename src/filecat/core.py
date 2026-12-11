@@ -95,7 +95,11 @@ def ingest_archive(c, cl, arch, root_label=None, strip=None, skip=None):
         print(f"{name}: already in catalogue")
         return
     c.commit()  # end the read: a tar's index is every header in the file, so reading it can take minutes
-    ents = read_index(arch)
+    try:
+        ents = read_index(arch)
+    except zipfile.BadZipFile as e:  # a damaged archive must not stop the other collections being scanned
+        print(f"{name}: skipped, unreadable archive index ({e})", file=sys.stderr)
+        return
     st = os.stat(arch)
     ts = prof.meta(name)
     sk = er = 0
