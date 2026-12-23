@@ -3,6 +3,14 @@
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
 
+## 2026-12-23
+
+**macOS CI runs in its own workflow, so nothing waits for it**
+Asked: still see real macOS failures, without waiting for runners that are slow to start.
+
+- **new** `.github/workflows/macos.yml`: the macOS jobs, moved as they were.
+- The other workflows no longer have macOS in their matrices; docs that describe CI say so.
+
 ## 2026-12-11 (a damaged archive no longer stops the run)
 
 **Unreadable archive indexes are skipped (branch `claude/skip-unreadable-archive`).** A zip whose central directory cannot be read raised `BadZipFile` out of `read_index`, which ended the whole scheduled run and failed its unit every five minutes. `run_all` now reports such an archive (and a tar that cannot be read) on stderr and goes on to the rest. `ingest_archive` itself still raises, so `filecat ingest-archive` exits non-zero for a damaged file. Nothing is written for a skipped archive.
