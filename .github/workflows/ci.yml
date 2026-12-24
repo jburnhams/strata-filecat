@@ -1,0 +1,78 @@
+# The one job a PR waits for. Jobs queue for a runner far longer than they run, so everything a merge needs is in this
+# single Linux job, with parallel steps where the work is independent. Add checks as steps here, not as new jobs.
+# Other platforms and older Pythons run apart, in extended.yml, which nothing waits for.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: betterleaks (full history, then working tree)
+      run: |
+        v=1.10.0
+        curl -fsSL -o bl.tgz "https://github.com/betterleaks/betterleaks/releases/download/v${v}/betterleaks_${v}_linux_x64.tar.gz"
+        curl -fsSL -o checksums.txt "https://github.com/betterleaks/betterleaks/releases/download/v${v}/checksums.txt"
+        grep " betterleaks_${v}_linux_x64.tar.gz\$" checksums.txt | sed "s| betterleaks_${v}_linux_x64.tar.gz\$| bl.tgz|" | sha256sum -c -
+        tar -xzf bl.tgz betterleaks
+        ./betterleaks git --no-banner -v .
+        ./betterleaks dir --no-banner -v .
+    - name: TruffleHog
+      uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821
+      with:
+        extra_args: --results=verified,unknown
+    - uses: astral-sh/setup-uv@v7
+      with:
+        python-version: '3.13'
+        enable-cache: true
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 26.x
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+    - parallel:
+      - name: Python dependencies
+        run: uv sync --locked
+      - name: web dependencies
+        working-directory: web
+        run: npm ci && npx playwright install --with-deps chromium
+    - parallel:
+      - name: Python checks and tests
+        run: |-
+          uv run --no-sync strata-check --fast
+          uv run --no-sync pytest --cov --cov-report=term
+          uv run --no-sync filecat openapi --check -o web/openapi.json
+          uv run --no-sync strata-db check
+          ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
+          uv run --no-sync pytest --pg -q
+      - name: web checks and tests
+        working-directory: web
+        run: |-
+          npm run lint
+          npm run typecheck
+          npm run api-types:check
+          npm run test:coverage:gate -- --coverage.reporter=text --coverage.reporter=json-summary
+          npm run test:visual
+    - name: web build
+      working-directory: web
+      run: npm run build
+    - name: Upload screenshots that differ
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: visual-diffs
+        path: web/tests/visual/output/
+        if-no-files-found: ignore
