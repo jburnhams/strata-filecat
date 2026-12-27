@@ -94,6 +94,7 @@ def _video_frame(path: str) -> bytes:
 def render(path: str, size: int, blur: bool) -> bytes:
     """JPEG bytes of the file's picture, longest side at most `size`, blurred when asked."""
     from PIL import Image, ImageOps
+    from strata_python import images
 
     _register_heif()
     kind = kind_of(path)
@@ -103,7 +104,7 @@ def render(path: str, size: int, blur: bool) -> bytes:
         src = io.BytesIO(_video_frame(path)) if kind == "video" else path
         with Image.open(src) as im:
             im.draft("RGB", (size * 2, size * 2))
-            im = ImageOps.exif_transpose(im).convert("RGB")
+            im = images.to_srgb(ImageOps.exif_transpose(im)).convert("RGB")  # Display P3 and Adobe RGB, not dull
             im.thumbnail((size, size), Image.Resampling.LANCZOS)
             if blur:
                 small = im.copy()
