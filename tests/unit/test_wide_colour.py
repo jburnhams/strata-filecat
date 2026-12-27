@@ -12,18 +12,13 @@ def srgb_curve(v: float) -> float:
     return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
 
 
-def profile(colorants: tuple[tuple[float, float, float], ...], gamma: float | None = None) -> bytes:
-    """A minimal matrix ICC profile: the given primaries, with a plain gamma or (None) sRGB's curve as a table."""
+def profile(colorants: tuple[tuple[float, float, float], ...]) -> bytes:
+    """A minimal matrix ICC profile: the given primaries, with sRGB's curve as a table."""
 
     def xyz(x: float, y: float, z: float) -> bytes:
         return b"XYZ \0\0\0\0" + struct.pack(">3i", *(round(v * 65536) for v in (x, y, z)))
 
-    if gamma:
-        curve = b"curv\0\0\0\0" + struct.pack(">IH", 1, round(gamma * 256))
-    else:
-        curve = b"curv\0\0\0\0" + struct.pack(
-            ">I1024H", 1024, *(round(srgb_curve(i / 1023) * 65535) for i in range(1024))
-        )
+    curve = b"curv\0\0\0\0" + struct.pack(">I1024H", 1024, *(round(srgb_curve(i / 1023) * 65535) for i in range(1024)))
     desc = b"desc\0\0\0\0" + struct.pack(">I", 3) + b"XY\0" + bytes(78)
     tags = [(b"desc", desc), (b"wtpt", xyz(0.9642, 1.0, 0.8249))]
     tags += [(n, xyz(*c)) for n, c in zip((b"rXYZ", b"gXYZ", b"bXYZ"), colorants, strict=True)]
