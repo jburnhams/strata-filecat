@@ -3,6 +3,12 @@
 Newest first, grouped by day. One entry per change, in the same commit or PR as the change.
 
 
+## 2026-12-27
+
+**Thumbnails of Display P3 photos keep their colours**
+- `thumbs.py`: pictures are converted to sRGB with strata-python's reader. Thumbnails already in the cache are not remade.
+- strata-python 1.7.4 or later.
+
 ## 2026-12-24: Python 3.13 or later
 
 - `requires-python`, `uv.lock` and the lint and type-check targets now say 3.13, the version CI and the deployments already run.
